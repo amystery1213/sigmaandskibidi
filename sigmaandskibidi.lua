@@ -1,11 +1,11 @@
 --[[
-  SigmaAndskibidi Auto BlackFlash Script (FIXED FONT)
+  SigmaAndShibi Auto BlackFlash Script (FIXED FONT - STRING APPROACH)
   - Single keybind: E (default, change via keycap click)
   - Detects 2 players in front (not vertically aligned)
   - Auto-block + M1 rhythm when middle player stunned
   - Continues even if one player fails
   - Modes: Silent / Camera
-  - GUI: Rajdhani font via Font.new() - works in ALL executors
+  - GUI: Rajdhani font via string identifier - works in ALL executors
 ]]--
 
 local Players = game:GetService("Players")
@@ -209,7 +209,7 @@ if Config.EnableGui then
 		if not PlayerGui then return end
 
 		local Gui = Instance.new("ScreenGui")
-		Gui.Name = "SigmaAndskibidiGui"
+		Gui.Name = "SigmaAndShibiGui"
 		Gui.ResetOnSpawn = false
 		Gui.IgnoreGuiInset = true
 		Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -287,8 +287,9 @@ if Config.EnableGui then
 		local KeyTxt = Instance.new("TextLabel")
 		KeyTxt.Size = UDim2.fromScale(1, 1)
 		KeyTxt.BackgroundTransparency = 1
-		-- FIX: Use Font.new instead of Enum.Font.Rajdhani (works in ALL executors)
-		KeyTxt.Font = Font.new("rbxassetid://12187375422")
+		-- FIX: Use font STRING identifier instead of Font.new() object (fixes "Unable to assign property Font" error)
+		-- Rajdhani font string ID: rbxassetid://12187375422
+		KeyTxt.Font = "rbxassetid://12187375422"
 		KeyTxt.FontWeight = Enum.FontWeight.Bold
 		KeyTxt.TextSize = 9
 		KeyTxt.Text = tostring(KEYBIND):gsub("Enum.KeyCode.", ""):lower()
@@ -319,19 +320,19 @@ if Config.EnableGui then
 		Title.TextColor3 = Color3.fromRGB(242, 239, 246)
 		Title.TextXAlignment = Enum.TextXAlignment.Left
 		Title.TextYAlignment = Enum.TextYAlignment.Center
-		-- FIX: Use Font.new instead of Enum.Font.Rajdhani (works in ALL executors)
-		Title.Font = Font.new("rbxassetid://12187375422")
+		-- FIX: Use font STRING identifier instead of Font.new() object
+		Title.Font = "rbxassetid://12187375422"
 		Title.FontWeight = Enum.FontWeight.Bold
 		Title.TextSize = 38
 		Title.ZIndex = 4
 		Title.Parent = Frame
 
-		print("[SigmaAndskibidi] GUI loaded")
+		print("[SigmaAndShibi] GUI loaded")
 	end
 
 	BuildGui()
 end
 
-print("[SigmaAndskibidi] Script loaded successfully")
+print("[SigmaAndShibi] Script loaded successfully")
 print("Keybind: E (default, click keycap to change)")
 print("Press E to toggle script On/Off")
