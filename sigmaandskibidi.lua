@@ -1,4 +1,4 @@
---[[ SigmaAndSkibidi Auto BlackFlash - Fixed Font + FontWeight ]]--
+--[[ SigmaAndSkibidi Auto BlackFlash - No FontWeight Errors ]]--
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
@@ -196,7 +196,7 @@ if Config.EnableGui then
 		local KeyTxt = Instance.new("TextLabel")
 		KeyTxt.Size = UDim2.fromScale(1, 1)
 		KeyTxt.BackgroundTransparency = 1
-		-- FIX: Use Gotham font (no FontWeight to avoid errors)
+		-- NO FontWeight - uses default weight for the font
 		KeyTxt.Font = Enum.Font.Gotham
 		KeyTxt.TextSize = 9
 		KeyTxt.Text = tostring(KEYBIND):gsub("Enum.KeyCode.", ""):lower()
@@ -220,7 +220,7 @@ if Config.EnableGui then
 		Title.TextColor3 = Color3.fromRGB(242, 239, 246)
 		Title.TextXAlignment = Enum.TextXAlignment.Left
 		Title.TextYAlignment = Enum.TextYAlignment.Center
-		-- FIX: Only set Font, NOT FontWeight (fixes "FontWeight is not a valid member" error)
+		-- ABSOLUTELY NO FontWeight - just the Font property
 		Title.Font = Enum.Font.Gotham
 		Title.TextSize = 38
 		Title.ZIndex = 4
