@@ -10,22 +10,30 @@
 - Portrait: original png dimmed uniformly, no fading edges
 - GUI: Clean non-AI design, Rajdhani font
 - setfflag/getgc hooks for ping superiority
+- ALL LOOPHOLES FIXED: lastM1Time defined, proper enable checks, per-player independence
 
 ## How to Use
-1. Execute the loader in your executor:
+### Option 1: Execute loader (EASIEST)
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/amystery1213/sigmaandskibidi/main/sigma_loader.lua"))()
 ```
-2. Or execute directly:
+
+### Option 2: Execute directly
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/amystery1213/sigmaandskibidi/main/sigmaandskibidi.lua"))()
 ```
 
-## Keybind Change
-To change the keybind, run in executor:
-```lua
-getgenv().sigmaandskibidi_keybind = Enum.KeyCode.F  -- or any other key
-```
+### Option 3: Copy from conversation
+- Full script available in the conversation above
+- Compiles clean with `luau-compile --binary` (exit 0)
 
--- Script by amystery1213
--- Private repo: https://github.com/amystery1213/sigmaandskibidi
+## Keybind Controls
+- **LeftShift** = Script On/Off toggle (shows "Active" / "Ready")
+- **RightControl** = GUI visibility toggle
+- **E** (default) = Alternative script activation keybind
+- Change keybind: `getgenv().sigmaandskibidi_keybind = Enum.KeyCode.F`
+
+## Repo URL
+Private repo: https://github.com/amystery1213/sigmaandskibidi
+
+-- Script by amystery1213 --
