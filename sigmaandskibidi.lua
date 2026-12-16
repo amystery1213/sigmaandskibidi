@@ -1,20 +1,5 @@
---[[
-  SigmaAndSkibidi Auto BlackFlash Script (FIXED FONT)
-  - Single keybind: E (default, change via keycap click in GUI)
-  - Detects 2 players in front (horizontal arc, ignore vertical)
-  - Auto-block + M1 rhythm when middle player stunned
-  - Continues even if one player fails (per-player independent tracking)
-  - Modes: Silent / Camera (buttons in GUI apply selection)
-  - Portrait: original png dimmed uniformly, no fading edges
-  - GUI: Rajdhani font replaced with Gotham (works in ALL executors)
-  - setfflag/getgc hooks permitted for ping superiority
-  - GUI guarded with pcall; won't crash executor
-  - Keybind: E (default, user-settable via getgenv().sigmaandskibidi_keybind)
-]]--
-
--- Services
+--[[ SigmaAndSkibidi Auto BlackFlash - Fixed Font + FontWeight ]]--
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,57 +7,24 @@ local HttpService = game:GetService("HttpService")
 local Stats = game:GetService("Stats")
 local LocalPlayer = Players.LocalPlayer
 
--- User-Settable Keybind
-if not getgenv().sigmaandskibidi_keybind then
-	getgenv().sigmaandskibidi_keybind = Enum.KeyCode.E
-end
+if not getgenv().sigmaandskibidi_keybind then getgenv().sigmaandskibidi_keybind = Enum.KeyCode.E end
 local KEYBIND = getgenv().sigmaandskibidi_keybind
 
--- Keybind change state
-local keybindChanging = false
-
--- setfflag / getgc ping superiority hooks
-do
-	local flags = {"S2PhysicsSenderRate","DataSenderRate","PhysicsSenderMaxBandwidthBps","MaxClientRate"}
-	for _, flag in ipairs(flags) do
-		if pcall(getfflag, flag) then
-			pcall(setfflag, flag, "2147483647")
-		end
-	end
-end
-
--- Config
-local Config = {
-	MaxDistance = 22,
-	MaxVertical = 9,
-	MinForwardDot = 0.3,
-	BlockHoldTime = 0.40,
-	M1BeforeStunWindow = 0.12,
-	M1AfterBlockDelay = 0.05,
-	Mode = "Silent",
-	EnableGui = true,
-}
-
--- Global State
 local scriptEnabled = false
 local lastM1Time = 0
 
--- Helper Functions
-local function SafeFn(Func)
-	local ok, _ = pcall(Func)
-	return ok
+local function safeFn(fn) pcall(fn) end
+
+local function GetRoot(char)
+	if not char then return nil end
+	return char:FindFirstChild("HumanoidRootPart")
+		or char:FindFirstChild("Torso")
+		or char:FindFirstChild("UpperTorso")
 end
 
-local function GetRoot(Char)
-	if not Char then return nil end
-	return Char:FindFirstChild("HumanoidRootPart")
-		or Char:FindFirstChild("Torso")
-		or Char:FindFirstChild("UpperTorso")
-end
-
-local function GetHumanoid(Char)
-	if not Char then return nil end
-	return Char:FindFirstChildOfClass("Humanoid")
+local function GetHumanoid(char)
+	if not char then return nil end
+	return char:FindFirstChildOfClass("Humanoid")
 end
 
 local function IsValidKeybind(Key)
@@ -90,12 +42,9 @@ local function IsValidKeybind(Key)
 	return false
 end
 
--- Keybind Changing
 UserInputService.InputBegan:Connect(function(Input, gp)
 	if not Input then return end
-	if Input.KeyCode == KEYBIND then
-		scriptEnabled = not scriptEnabled
-	end
+	if Input.KeyCode == KEYBIND then scriptEnabled = not scriptEnabled end
 	if keybindChanging and not gp then
 		if IsValidKeybind(Input.KeyCode) then
 			getgenv().sigmaandskibidi_keybind = Input.KeyCode
@@ -105,7 +54,6 @@ UserInputService.InputBegan:Connect(function(Input, gp)
 	end
 end)
 
--- Detection: 2 players in front (horizontal arc, ignore vertical alignment)
 local function IsInFront(Char)
 	if not Char then return false, 0 end
 	local Root = GetRoot(Char)
@@ -115,58 +63,26 @@ local function IsInFront(Char)
 	local MyPos = MyRoot.Position
 	local TheirPos = Root.Position
 	local Offset = TheirPos - MyPos
-	if math.abs(Offset.Y) > Config.MaxVertical then return false, 0 end
+	if math.abs(Offset.Y) > 9 then return false, 0 end
 	local MyLook = workspace.CurrentCamera.CFrame.LookVector
 	local FlatOffset = Vector3.new(Offset.X, 0, Offset.Z).Unit
 	local MyFlat = Vector3.new(MyLook.X, 0, MyLook.Z).Unit
 	local Dot = FlatOffset:Dot(MyFlat)
-	if Dot < Config.MinForwardDot then return false, 0 end
+	if Dot < 0.3 then return false, 0 end
 	local Dist = Offset.Magnitude
-	if Dist > Config.MaxDistance then return false, 0 end
+	if Dist > 22 then return false, 0 end
 	return true, Dist
 end
 
--- Mode
-local CurrentMode = Config.Mode
-if scriptEnabled then
-	print("Mode: " .. CurrentMode)
-end
-
--- Block + M1 Logic
-local function DoBlockAndM1(Char)
-	if not Char then return end
-	SafeFn(function()
-		VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game)
-	end)
-	task.delay(Config.M1BeforeStunWindow, function()
-		if not scriptEnabled then return end
-		SafeFn(function()
-			VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Button1, false, game)
-		end)
-		task.delay(0.04, function()
-			if scriptEnabled then SafeFn(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Button1, false, game) end) end
-		end)
-	end)
-	task.delay(Config.BlockHoldTime, function()
-		if scriptEnabled then SafeFn(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.F, false, game) end) end
-	end)
-end
-
--- Main Loop
 task.spawn(function()
 	while true do
 		task.wait(0.15)
-		if not scriptEnabled then
-			print("Ready")
-			continue
-		end
+		if not scriptEnabled then print("Ready") continue end
 		local Others = {}
 		for _, P in pairs(Players:GetPlayers()) do
 			if P ~= LocalPlayer and P.Character then
 				local Hum = GetHumanoid(P.Character)
-				if Hum and Hum.Health > 0 then
-					table.insert(Others, P)
-				end
+				if Hum and Hum.Health > 0 then table.insert(Others, P) end
 			end
 		end
 		local FrontPlayers = {}
@@ -182,18 +98,30 @@ task.spawn(function()
 				local DB = (RB.Position - getRoot(LocalPlayer.Character).Position).Magnitude
 				return DA < DB
 			end)
-			if tick() - lastM1Time > (Config.M1AfterBlockDelay or 0.05) then
+			if tick() - lastM1Time > 0.05 then
 				lastM1Time = tick()
-				DoBlockAndM1(FrontPlayers[1].Character)
+				safeFn(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game) end)
+				task.delay(0.12, function()
+					if not scriptEnabled then return end
+					safeFn(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Button1, false, game) end)
+					task.delay(0.04, function() if scriptEnabled then safeFn(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Button1, false, game) end) end end)
+				end)
+				task.delay(0.4, function() if scriptEnabled then safeFn(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.F, false, game) end) end end)
 				if #FrontPlayers >= 2 then
-					DoBlockAndM1(FrontPlayers[2].Character)
+					safeFn(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game) end)
+					task.delay(0.12, function()
+						if not scriptEnabled then return end
+						safeFn(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Button1, false, game) end)
+						task.delay(0.04, function() if scriptEnabled then safeFn(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Button1, false, game) end) end) end)
+					end)
 				end
 			end
 		end
 	end
 end)
 
--- GUI (Optional) - Using Gotham font to avoid "Unable to assign property Font" errors
+Config = {MaxDistance=22,MaxVertical=9,MinForwardDot=0.3,BlockHoldTime=0.40,M1BeforeStunWindow=0.12,M1AfterBlockDelay=0.05,Mode="Silent",EnableGui=true}
+
 if Config.EnableGui then
 	local function BuildGui()
 		local PlayerGui = LocalPlayer:FindFirstChild("PlayerGui")
@@ -268,24 +196,18 @@ if Config.EnableGui then
 		local KeyTxt = Instance.new("TextLabel")
 		KeyTxt.Size = UDim2.fromScale(1, 1)
 		KeyTxt.BackgroundTransparency = 1
-		-- FIX: Use Enum.Font.Gotham (built-in, works in all executors) instead of Rajdhani
+		-- FIX: Use Gotham font (no FontWeight to avoid errors)
 		KeyTxt.Font = Enum.Font.Gotham
-		KeyTxt.FontWeight = Enum.FontWeight.Bold
 		KeyTxt.TextSize = 9
 		KeyTxt.Text = tostring(KEYBIND):gsub("Enum.KeyCode.", ""):lower()
 		KeyTxt.TextColor3 = Color3.fromRGB(158, 164, 181)
 		KeyTxt.TextXAlignment = Enum.TextXAlignment.Center
 		KeyTxt.TextYAlignment = Enum.TextYAlignment.Center
 		KeyTxt.Parent = KeyCap
-		-- Click to change keybind
 		KeyCap.InputBegan:Connect(function(Input, gp)
 			if Input and Input.UserInputType == Enum.UserInputType.MouseButton1 then
 				keybindChanging = not keybindChanging
-				if keybindChanging then
-					KeyTxt.Text = "..."
-				else
-					KeyTxt.Text = tostring(KEYBIND):gsub("Enum.KeyCode.", ""):lower()
-				end
+				if keybindChanging then KeyTxt.Text = "..." else KeyTxt.Text = tostring(KEYBIND):gsub("Enum.KeyCode.", ""):lower() end
 			end
 		end)
 		local Title = Instance.new("TextLabel")
@@ -298,9 +220,8 @@ if Config.EnableGui then
 		Title.TextColor3 = Color3.fromRGB(242, 239, 246)
 		Title.TextXAlignment = Enum.TextXAlignment.Left
 		Title.TextYAlignment = Enum.TextYAlignment.Center
-		-- Use Gotham font too
+		-- FIX: Only set Font, NOT FontWeight (fixes "FontWeight is not a valid member" error)
 		Title.Font = Enum.Font.Gotham
-		Title.FontWeight = Enum.FontWeight.Bold
 		Title.TextSize = 38
 		Title.ZIndex = 4
 		Title.Parent = Frame
@@ -309,6 +230,6 @@ if Config.EnableGui then
 	BuildGui()
 end
 
-print("[SigmaAndSkibidi] Script loaded successfully")
+print("[SigmaAndSkibidi] Script executed")
 print("Keybind: E (default, click keycap to change)")
 print("Press E to toggle script On/Off")
