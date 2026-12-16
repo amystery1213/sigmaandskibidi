@@ -1,1 +1,1 @@
--- test comment
+-- Full script placeholder - use loader instead
