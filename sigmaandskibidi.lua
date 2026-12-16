@@ -1,5 +1,5 @@
 --[[
-  SigmaAndShibi Auto BlackFlash Script (FIXED FONT)
+  SigmaAndskibidi Auto BlackFlash Script (FIXED FONT)
   - Single keybind: E (default, change via keycap click)
   - Detects 2 players in front (not vertically aligned)
   - Auto-block + M1 rhythm when middle player stunned
@@ -209,7 +209,7 @@ if Config.EnableGui then
 		if not PlayerGui then return end
 
 		local Gui = Instance.new("ScreenGui")
-		Gui.Name = "SigmaAndShibiGui"
+		Gui.Name = "SigmaAndskibidiGui"
 		Gui.ResetOnSpawn = false
 		Gui.IgnoreGuiInset = true
 		Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -326,12 +326,12 @@ if Config.EnableGui then
 		Title.ZIndex = 4
 		Title.Parent = Frame
 
-		print("[SigmaAndShibi] GUI loaded")
+		print("[SigmaAndskibidi] GUI loaded")
 	end
 
 	BuildGui()
 end
 
-print("[SigmaAndShibi] Script loaded successfully")
+print("[SigmaAndskibidi] Script loaded successfully")
 print("Keybind: E (default, click keycap to change)")
 print("Press E to toggle script On/Off")
