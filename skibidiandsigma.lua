@@ -4,7 +4,6 @@ local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
-local TweenService = game:GetService("TweenService")
 local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
 
@@ -12,9 +11,10 @@ local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:FindFirstChild("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
 local Mouse = LocalPlayer:GetMouse()
 
-local PingStat
+local PingStat: any = nil
 pcall(function()
-	PingStat = Stats.PerformanceStats.Ping
+	local statsService: any = Stats
+	PingStat = statsService.PerformanceStats.Ping
 end)
 
 do
@@ -42,14 +42,16 @@ if PlayerGui then
 	end
 end
 
-local NETWORK_FLAGS = {
+local NETWORK_FLAGS: any = {
 	{name = "S2PhysicsSenderRate", value = "2147483647"},
 	{name = "DataSenderRate", value = "240"},
 	{name = "PhysicsSenderMaxBandwidthBps", value = "2147483647"},
 }
 
 for _, flag in ipairs(NETWORK_FLAGS) do
-	local readOk, current = pcall(getfflag, flag.name)
+	local readOk, current = pcall(function()
+		return getfflag(flag.name)
+	end)
 	flag.default = readOk and current ~= nil and tostring(current) or nil
 end
 
@@ -61,7 +63,9 @@ local function applyNetworkFlags()
 	end
 	flagsApplied = true
 	for _, flag in ipairs(NETWORK_FLAGS) do
-		pcall(setfflag, flag.name, flag.value)
+		pcall(function()
+			setfflag(flag.name, flag.value)
+		end)
 	end
 end
 
@@ -72,7 +76,9 @@ local function restoreNetworkFlags()
 	flagsApplied = false
 	for _, flag in ipairs(NETWORK_FLAGS) do
 		if flag.default then
-			pcall(setfflag, flag.name, flag.default)
+			pcall(function()
+				setfflag(flag.name, flag.default)
+			end)
 		end
 	end
 end
@@ -126,15 +132,15 @@ getgenv().sigmaandskibidi_config = CONFIG
 
 local REACH = CONFIG.Reach
 
-local function isShiftKey(key)
+local function isShiftKey(key: any)
 	return key == Enum.KeyCode.LeftShift or key == Enum.KeyCode.RightShift
 end
 
-local function isAcceptableKey(key)
+local function isAcceptableKey(key: any)
 	if typeof(key) ~= "EnumItem" then
 		return false
 	end
-	if key == Enum.KeyCode.Unknown or key == Enum.KeyCode.F or isShiftKey(key) then
+	if key == Enum.KeyCode.F or isShiftKey(key) then
 		return false
 	end
 	return true
@@ -149,7 +155,7 @@ end
 local ToggleKey = savedKey
 local keybindChanging = false
 
-local function keyLabel(key)
+local function keyLabel(key: any)
 	if not key then
 		return "E"
 	end
@@ -204,25 +210,25 @@ local function keyLabel(key)
 	return string.upper(name)
 end
 
-local function flat(vector)
+local function flat(vector: any)
 	return Vector3.new(vector.X, 0, vector.Z)
 end
 
-local function rootOf(character)
+local function rootOf(character: any): any
 	if not character then
 		return nil
 	end
 	return character:FindFirstChild("HumanoidRootPart")
 end
 
-local function humanoidOf(character)
+local function humanoidOf(character: any): any
 	if not character then
 		return nil
 	end
 	return character:FindFirstChildOfClass("Humanoid")
 end
 
-local function isAlive(character)
+local function isAlive(character: any)
 	if not character or not character.Parent then
 		return false
 	end
@@ -230,8 +236,8 @@ local function isAlive(character)
 	return humanoid ~= nil and humanoid.Health > 0
 end
 
-local function collectCharacters()
-	local list = {}
+local function collectCharacters(): any
+	local list: any = {}
 	for _, player in ipairs(Players:GetPlayers()) do
 		local character = player.Character
 		if character and character.Parent then
@@ -279,16 +285,16 @@ local MIN_SPAN = 0.03
 local MAX_TURN_RATE = 8
 local MAX_TURN = 1.5
 
-local motion = {}
-local dashAt = {}
-local decisions = {}
+local motion: any = {}
+local dashAt: any = {}
+local decisions: any = {}
 
-local function frameYaw(frame)
+local function frameYaw(frame: any)
 	local look = frame.LookVector
 	return math.atan2(-look.X, -look.Z)
 end
 
-local function wrapAngle(angle)
+local function wrapAngle(angle: any)
 	return (angle + math.pi) % (2 * math.pi) - math.pi
 end
 
@@ -310,13 +316,13 @@ local function trackMotion()
 	end
 end
 
-local function estimateMotion(model, now)
+local function estimateMotion(model: any, now: any)
 	local history = motion[model]
-	local newest = history and history[#history]
+	local newest: any = history and history[#history]
 	if not newest then
 		return Vector3.zero, 0
 	end
-	local oldest
+	local oldest: any = nil
 	for _, sample in ipairs(history) do
 		if now - sample.t <= MOTION_WINDOW then
 			oldest = sample
@@ -332,19 +338,19 @@ local function estimateMotion(model, now)
 	return velocity, math.clamp(turn, -MAX_TURN_RATE, MAX_TURN_RATE)
 end
 
-local function fasterOf(measured, reported)
+local function fasterOf(measured: any, reported: any)
 	if reported.Magnitude > measured.Magnitude then
 		return reported
 	end
 	return measured
 end
 
-local function predictFrame(root, velocity, turn, horizon)
+local function predictFrame(root: any, velocity: any, turn: any, horizon: any)
 	local angle = math.clamp(turn * horizon, -MAX_TURN, MAX_TURN)
 	return CFrame.new(root.Position + velocity * horizon) * CFrame.Angles(0, angle, 0) * root.CFrame.Rotation
 end
 
-local function hitId(value)
+local function hitId(value: any)
 	if value == nil then
 		return ""
 	end
@@ -360,12 +366,14 @@ local STUN_STATES = {
 	[Enum.HumanoidStateType.GettingUp] = true,
 }
 
-local function isCharacterStunned(character)
+local function isCharacterStunned(character: any)
 	if not character then
 		return false
 	end
 	for _, name in ipairs(STUN_ATTRIBUTES) do
-		local ok, value = pcall(character.GetAttribute, character, name)
+		local ok, value = pcall(function()
+			return character:GetAttribute(name)
+		end)
 		if ok and (value == true or value == 1) then
 			return true
 		end
@@ -380,7 +388,9 @@ local function isCharacterStunned(character)
 		if humanoid.PlatformStand then
 			return true
 		end
-		local ok, state = pcall(humanoid.GetState, humanoid)
+		local ok, state = pcall(function()
+			return humanoid:GetState()
+		end)
 		if ok and STUN_STATES[state] then
 			return true
 		end
@@ -388,7 +398,7 @@ local function isCharacterStunned(character)
 	return false
 end
 
-local moveData = {
+local moveData: any = {
 	windupJitter = 0.017,
 	uppercut = {animation = "rbxassetid://10503381238", length = 1.000, windup = 0.350},
 	dashAssist = {window = 0.6, close = 28},
@@ -488,15 +498,15 @@ local moveData = {
 	},
 }
 
-local moves = {}
-local byAnimation = {}
+local moves: any = {}
+local byAnimation: any = {}
 
-local function addMove(move)
+local function addMove(move: any)
 	byAnimation[move.animation] = move
 	table.insert(moves, move)
 end
 
-local function extendBox(baseForward, baseBack, baseSide)
+local function extendBox(baseForward: any, baseBack: any, baseSide: any): any
 	return {
 		forward = baseForward + REACH.forward,
 		back = (baseBack or 0) + REACH.back,
@@ -504,8 +514,8 @@ local function extendBox(baseForward, baseBack, baseSide)
 	}
 end
 
-local function boxFor(character, weapon, number)
-	local entry = moveData.boxes.characters[character]
+local function boxFor(character: any, weapon: any, number: any): any
+	local entry: any = moveData.boxes.characters[character]
 	if weapon and entry[weapon] then
 		entry = entry[weapon]
 	end
@@ -517,7 +527,7 @@ local function boxFor(character, weapon, number)
 end
 
 for character, entries in pairs(moveData.characters) do
-	local counts = {}
+	local counts: any = {}
 	for _, entry in ipairs(entries) do
 		local weapon = entry.weapon or ""
 		counts[weapon] = (counts[weapon] or 0) + 1
@@ -533,15 +543,19 @@ for character, entries in pairs(moveData.characters) do
 	end
 end
 
-local function widestBack()
-	local widest = 0
+local function widestBack(): any
+	local widest: any = 0
 	for _, entry in pairs(moveData.boxes.characters) do
-		if entry.back then
-			widest = math.max(widest, entry.back)
+		local directBack: any = entry.back
+		if type(directBack) == "number" then
+			widest = math.max(widest, directBack)
 		else
 			for _, weaponEntry in pairs(entry) do
-				if type(weaponEntry) == "table" and weaponEntry.back then
-					widest = math.max(widest, weaponEntry.back)
+				if type(weaponEntry) == "table" then
+					local weaponBack: any = weaponEntry.back
+					if type(weaponBack) == "number" then
+						widest = math.max(widest, weaponBack)
+					end
 				end
 			end
 		end
@@ -558,36 +572,37 @@ addMove({
 	box = extendBox(moveData.boxes.forward, widestBack(), moveData.boxes.side),
 })
 
-local function findMove(animation)
+local function findMove(animation: any): any
 	return byAnimation[animation]
 end
 
 local HITBOX_PREFIX = "Hitbox_"
 local FORWARD_DASH_ATTRIBUTE = "JustForwardDashed"
-local threats = {}
-local threatConnections = {}
-local pendingThreats = {}
-local threatHandlers
-local watchedCharacters = {}
+local threats: any = {}
+local threatConnections: any = {}
+local pendingThreats: any = {}
+local threatHandlers: any = nil
+local watchedCharacters: any = {}
 
-local function connectThreat(signal, callback)
+local function connectThreat(signal: any, callback: any)
 	if not threatHandlers then
 		return
 	end
-	table.insert(threatConnections, signal:Connect(callback))
+	local connection: any = signal:Connect(callback)
+	table.insert(threatConnections, connection)
 end
 
-local function isDashAttribute(name)
+local function isDashAttribute(name: any)
 	return name == FORWARD_DASH_ATTRIBUTE
 end
 
-local function insideBox(frame, position, box)
+local function insideBox(frame: any, position: any, box: any)
 	local offset = frame:PointToObjectSpace(position)
 	local forward = -offset.Z
 	return forward >= -box.back and forward <= box.forward + REACH.margin and math.abs(offset.X) <= box.side + REACH.margin / 2
 end
 
-local function inReachBox(character, frame, shift, box)
+local function inReachBox(character: any, frame: any, shift: any, box: any)
 	local found = false
 	for _, part in ipairs(character:GetChildren()) do
 		if part:IsA("BasePart") and string.sub(part.Name, 1, #HITBOX_PREFIX) == HITBOX_PREFIX then
@@ -601,7 +616,7 @@ local function inReachBox(character, frame, shift, box)
 	return not found and root ~= nil and insideBox(frame, root.Position + shift, box)
 end
 
-local function reaches(character, frame, shift, box)
+local function reaches(character: any, frame: any, shift: any, box: any)
 	local root = rootOf(character)
 	if not root then
 		return false
@@ -612,7 +627,7 @@ local function reaches(character, frame, shift, box)
 	return flat(root.Position + shift - frame.Position).Magnitude <= box.forward + REACH.margin
 end
 
-local function facesToward(frame, from, target, limit)
+local function facesToward(frame: any, from: any, target: any, limit: any)
 	local look = flat(frame.LookVector)
 	local offset = flat(target - from)
 	if offset.Magnitude < 0.1 or look.Magnitude < 0.1 then
@@ -621,7 +636,7 @@ local function facesToward(frame, from, target, limit)
 	return look.Unit:Dot(offset.Unit) >= math.cos(limit)
 end
 
-local function inCloseSnap(mine, theirs, box)
+local function inCloseSnap(mine: any, theirs: any, box: any)
 	local offset = flat(mine.Position - theirs.Position)
 	local snapLimit = box.forward + moveData.closeSnap.extra + REACH.closeSnapExtra + REACH.margin
 	if offset.Magnitude > snapLimit then
@@ -631,7 +646,7 @@ local function inCloseSnap(mine, theirs, box)
 	return facesToward(theirs.CFrame, theirs.Position, mine.Position, math.rad(snapAngle))
 end
 
-local function resolve(threat)
+local function resolve(threat: any)
 	local now = os.clock()
 	local mine = rootOf(LocalPlayer.Character)
 	local theirs = rootOf(threat.character)
@@ -642,7 +657,7 @@ local function resolve(threat)
 		local shift = flat(mine.AssemblyLinearVelocity) * horizon
 		local dashed = dashAt[threat.character]
 		local box = threat.move.box
-		local inside
+		local inside: any = nil
 		if dashed and now - dashed <= moveData.dashAssist.window then
 			inside = flat(mine.Position - theirs.Position).Magnitude <= box.forward + moveData.dashAssist.close + REACH.margin
 		else
@@ -668,7 +683,7 @@ local function resolve(threat)
 	return now >= threat.expires
 end
 
-local function openDecision(character, move, track)
+local function openDecision(character: any, move: any, track: any)
 	local now = os.clock()
 	local speed = track.Speed
 	local playing = speed > 0 and track.Length / speed or track.Length
@@ -699,14 +714,14 @@ local function resolvePending()
 	end
 end
 
-local function unwatchCharacter(character)
+local function unwatchCharacter(character: any)
 	watchedCharacters[character] = nil
 	motion[character] = nil
 	dashAt[character] = nil
 	decisions[character] = nil
 end
 
-local function watchCharacter(character)
+local function watchCharacter(character: any)
 	if not character or character == LocalPlayer.Character or watchedCharacters[character] then
 		return
 	end
@@ -714,7 +729,7 @@ local function watchCharacter(character)
 		return
 	end
 	watchedCharacters[character] = true
-	connectThreat(character.AttributeChanged, function(name)
+	connectThreat(character.AttributeChanged, function(name: any)
 		if isDashAttribute(name) then
 			dashAt[character] = os.clock()
 		end
@@ -722,7 +737,7 @@ local function watchCharacter(character)
 	connectThreat(character.Destroying, function()
 		unwatchCharacter(character)
 	end)
-	connectThreat(character.AncestryChanged, function(_, parent)
+	connectThreat(character.AncestryChanged, function(_: any, parent: any)
 		if parent == nil then
 			unwatchCharacter(character)
 		end
@@ -733,7 +748,7 @@ local function watchCharacter(character)
 		if not animator or not character.Parent or not threatHandlers then
 			return
 		end
-		connectThreat(animator.AnimationPlayed, function(track)
+		connectThreat(animator.AnimationPlayed, function(track: any)
 			if not track or not track.Animation then
 				return
 			end
@@ -746,7 +761,7 @@ local function watchCharacter(character)
 	end)
 end
 
-function threats.start(callbacks)
+function threats.start(callbacks: any)
 	threatHandlers = callbacks
 	for _, character in ipairs(collectCharacters()) do
 		watchCharacter(character)
@@ -756,7 +771,7 @@ function threats.start(callbacks)
 			connectThreat(player.CharacterAdded, watchCharacter)
 		end
 	end
-	connectThreat(Players.PlayerAdded, function(player)
+	connectThreat(Players.PlayerAdded, function(player: any)
 		if player ~= LocalPlayer then
 			connectThreat(player.CharacterAdded, watchCharacter)
 		end
@@ -783,18 +798,21 @@ local block = {}
 local pressed = false
 local releaseAt = 0
 
-local actionCheck
+local actionCheck: any = nil
 do
 	local module = ReplicatedStorage:FindFirstChild("ActionCheck")
 	if module then
-		local ok, loaded = pcall(require, module)
+		local ok, loaded = pcall(function()
+			local loader: any = require
+			return loader(module)
+		end)
 		if ok and type(loaded) == "table" and type(loaded.Check) == "function" then
 			actionCheck = loaded
 		end
 	end
 end
 
-local function communicate()
+local function communicate(): any
 	local character = LocalPlayer.Character
 	return character and character:FindFirstChild("Communicate")
 end
@@ -806,20 +824,22 @@ local function userHoldsBlock()
 	return ok and down == true
 end
 
-local function canAct(character)
+local function canAct(character: any)
 	if not character then
 		return false
 	end
 	if not actionCheck then
 		return true
 	end
-	local ok, allowed = pcall(actionCheck.Check, actionCheck, character, {"Block"})
+	local ok, allowed = pcall(function()
+		return actionCheck.Check(actionCheck, character, {"Block"})
+	end)
 	return not ok or (allowed ~= nil and allowed ~= false)
 end
 
 block.canBlock = canAct
 
-local function canRetry(character)
+local function canRetry(character: any)
 	if not character then
 		return false
 	end
@@ -829,7 +849,7 @@ local function canRetry(character)
 	return canAct(character)
 end
 
-local function press(remote)
+local function press(remote: any)
 	pcall(function()
 		remote:FireServer({Tick = 1, Goal = "KeyPress", Key = BLOCK_KEY, MousePos = Mouse.Hit})
 	end)
@@ -840,7 +860,7 @@ local function releaseKey()
 	if userHoldsBlock() then
 		return false
 	end
-	local remote = communicate()
+	local remote: any = communicate()
 	if remote then
 		pcall(function()
 			remote:FireServer({Goal = "KeyRelease", Key = BLOCK_KEY, Tick = 1})
@@ -849,7 +869,7 @@ local function releaseKey()
 	return true
 end
 
-function block.hold(seconds)
+function block.hold(seconds: any)
 	local character = LocalPlayer.Character
 	local remote = communicate()
 	if not remote or not character then
@@ -901,7 +921,7 @@ function block.stop()
 end
 
 local INTERRUPT_TOLERANCE = 0.08
-local holds = {}
+local holds: any = {}
 
 local function holdsRemain()
 	local now = os.clock()
@@ -915,7 +935,7 @@ local function holdsRemain()
 	return false
 end
 
-local function watchInterrupt(track, endsAt)
+local function watchInterrupt(track: any, endsAt: any)
 	if not track then
 		return
 	end
@@ -940,59 +960,61 @@ local ROTATE_MAX_LEAD = 0.35
 local ROTATE_MAX_SHIFT_RATIO = 0.5
 
 local rotateMode = CONFIG.Mode
-local rotateTargets = {}
+local rotateTargets: any = {}
 local rotateBound = false
-local rotatePriority
-local rotateControllers
-local rotateHookInput
-local rotateOriginalGetRotation
+local rotatePriority: any = nil
+local rotateInput: any = nil
+local rotateModule: any = nil
+local rotateHookInput: any = nil
+local rotateOriginalGetRotation: any = nil
 local rotatePending = Vector2.zero
 local rotateCameraLocking = false
 local cameraHooked = false
-local rotateLockedHumanoid
-local rotateLockedAutoRotate
+local rotateLockedHumanoid: any = nil
+local rotateLockedAutoRotate: any = nil
 local shiftEngaged = false
 local shiftSeenLocked = false
 local shiftStopped = false
 local rotateNextHookScan = 0
 
-local function isCameraInput(object)
+local function isCameraInput(object: any)
 	return type(rawget(object, "getRotation")) == "function" and type(rawget(object, "getZoomDelta")) == "function"
 end
 
-local function isCameraModule(object)
+local function isCameraModule(object: any)
 	return rawget(object, "activeMouseLockController") ~= nil and rawget(object, "cameraTypeChangedConn") ~= nil
 end
 
-local function findCameraControllers()
-	local found = {}
+local function findCameraControllers(): (any, any)
 	if type(getgc) ~= "function" then
-		return found
+		return nil, nil
 	end
-	local scanned, objects = pcall(getgc, true)
+	local scanned, objects = pcall(function()
+		return getgc(true)
+	end)
 	if not scanned or type(objects) ~= "table" then
-		return found
+		return nil, nil
 	end
+	local inputObject: any = nil
+	local moduleObject: any = nil
 	for _, object in ipairs(objects) do
 		if type(object) == "table" then
-			if not found.input and isCameraInput(object) then
-				found.input = object
-			elseif not found.module and isCameraModule(object) then
-				found.module = object
+			if not inputObject and isCameraInput(object) then
+				inputObject = object
+			elseif not moduleObject and isCameraModule(object) then
+				moduleObject = object
 			end
-			if found.input and found.module then
+			if inputObject and moduleObject then
 				break
 			end
 		end
 	end
-	return found
+	return inputObject, moduleObject
 end
 
-local function cameraHook(...)
-	if type(rotateOriginalGetRotation) ~= "function" then
-		return ...
-	end
-	local value = rotateOriginalGetRotation(...)
+local function cameraHook(...: any)
+	local originalCall: any = rotateOriginalGetRotation
+	local value: any = originalCall(...)
 	if typeof(value) ~= "Vector2" then
 		return value
 	end
@@ -1008,24 +1030,23 @@ local function ensureCameraHook()
 	if cameraHooked then
 		return true
 	end
-	if (not rotateControllers or not rotateControllers.input) and os.clock() >= rotateNextHookScan then
+	if (not rotateInput or not rotateModule) and os.clock() >= rotateNextHookScan then
 		rotateNextHookScan = os.clock() + 2
-		local ok, found = pcall(findCameraControllers)
-		if ok and type(found) == "table" then
-			rotateControllers = rotateControllers or {}
-			if found.input then
-				rotateControllers.input = found.input
+		local ok, foundInput, foundModule = pcall(findCameraControllers)
+		if ok then
+			if foundInput and not rotateInput then
+				rotateInput = foundInput
 			end
-			if found.module then
-				rotateControllers.module = found.module
+			if foundModule and not rotateModule then
+				rotateModule = foundModule
 			end
 		end
 	end
-	local input = rotateControllers and rotateControllers.input
+	local input: any = rotateInput
 	if not input then
 		return false
 	end
-	local original = rawget(input, "getRotation")
+	local original: any = rawget(input, "getRotation")
 	if type(original) ~= "function" then
 		return false
 	end
@@ -1065,13 +1086,18 @@ local function holdShiftlock()
 	if not shiftEngaged then
 		shiftEngaged = true
 		if not mouseLocked() then
-			local module = rotateControllers and rotateControllers.module
-			local controller = module and module.activeMouseLockController
-			if type(controller) == "table" and type(controller.GetIsMouseLocked) == "function" and type(controller.OnMouseLockToggled) == "function" then
+			local controller: any = rotateModule and rotateModule.activeMouseLockController
+			if type(controller) == "table" and controller.GetIsMouseLocked and controller.OnMouseLockToggled then
 				task.spawn(function()
-					local ok, locked = pcall(controller.GetIsMouseLocked, controller)
+					local getLocked: any = controller.GetIsMouseLocked
+					local toggleLock: any = controller.OnMouseLockToggled
+					local ok, locked = pcall(function()
+						return getLocked(controller)
+					end)
 					if ok and not locked then
-						pcall(controller.OnMouseLockToggled, controller)
+						pcall(function()
+							toggleLock(controller)
+						end)
 					end
 				end)
 			end
@@ -1085,15 +1111,15 @@ local function holdShiftlock()
 	return not shiftStopped
 end
 
-local function yawOf(direction)
+local function yawOf(direction: any)
 	return math.atan2(-direction.X, -direction.Z)
 end
 
-local function yawVector(yaw)
+local function yawVector(yaw: any)
 	return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 end
 
-local function predictedTargetPosition(character, now)
+local function predictedTargetPosition(character: any, now: any): any
 	local root = rootOf(character)
 	if not root then
 		return nil
@@ -1116,9 +1142,9 @@ local function predictedTargetPosition(character, now)
 	return root.Position + shift
 end
 
-local function activeTarget(now)
-	local bestCharacter
-	local bestExpiry
+local function activeTarget(now: any): any
+	local bestCharacter: any = nil
+	local bestExpiry: any = nil
 	for character, expires in pairs(rotateTargets) do
 		if expires <= now or not isAlive(character) then
 			rotateTargets[character] = nil
@@ -1130,13 +1156,13 @@ local function activeTarget(now)
 	return bestCharacter
 end
 
-local function rotationStep(deltaTime)
+local function rotationStep(deltaTime: any)
 	local now = os.clock()
-	local target = activeTarget(now)
-	local character = LocalPlayer.Character
-	local root = rootOf(character)
-	local humanoid = humanoidOf(character)
-	local camera = workspace.CurrentCamera
+	local target: any = activeTarget(now)
+	local character: any = LocalPlayer.Character
+	local root: any = rootOf(character)
+	local humanoid: any = humanoidOf(character)
+	local camera: any = workspace.CurrentCamera
 	if not (target and root and humanoid and humanoid.Health > 0 and camera) then
 		releaseAutoRotate()
 		resetShiftlockState()
@@ -1144,7 +1170,7 @@ local function rotationStep(deltaTime)
 		rotatePending = Vector2.zero
 		return
 	end
-	local targetPosition = predictedTargetPosition(target, now)
+	local targetPosition: any = predictedTargetPosition(target, now)
 	if not targetPosition then
 		releaseAutoRotate()
 		resetShiftlockState()
@@ -1222,7 +1248,7 @@ function rotation.clear()
 	rotatePending = Vector2.zero
 end
 
-function rotation.track(character, seconds)
+function rotation.track(character: any, seconds: any)
 	if rotateMode ~= "Camera" or not character then
 		return
 	end
@@ -1231,7 +1257,7 @@ function rotation.track(character, seconds)
 	rotation.refreshBinding()
 end
 
-function rotation.setMode(mode)
+function rotation.setMode(mode: any)
 	rotateMode = mode == "Camera" and "Camera" or "Silent"
 	rotation.clear()
 	if rotateMode == "Camera" then
@@ -1269,27 +1295,31 @@ end
 
 local autoEnabled = false
 local chainArmed = false
-local lockedGuy
-local frontSet = {}
+local lockedGuy: any = nil
+local frontSet: any = {}
 local guyStunUntil = 0
-local pendingGuyHit = {}
-local lastHealth = {}
-local lastBlockTarget
+local pendingGuyHit: any = {}
+local lastHealth: any = {}
+local lastBlockTarget: any = nil
 local lastCounterSentAt = 0
 local counterToken = 0
 local lastReactionHandled = 0
-local localCharacter
-local localConnections = {}
-local guyConnections = {}
-local guiRefs = {}
-local chainReason = "Ready"
+local localCharacter: any = nil
+local localConnections: any = {}
+local guiStatusLabel: any = nil
+local function guiOnArmed() end
+local function guiRefreshEnabled() end
+local function guiRefreshMode() end
+local function guiRefreshKeycap() end
+local function guiDestroy() end
+local chainReason: any = "Ready"
 local statusHoldUntil = 0
-local statusHoldText
+local statusHoldText: any = nil
 local unloaded = false
 local HIT_ARM_WINDOW = 0.45
 
 local function refreshStatus()
-	local label = guiRefs.statusLabel
+	local label = guiStatusLabel
 	if not label or not label.Parent then
 		return
 	end
@@ -1303,7 +1333,8 @@ local function refreshStatus()
 	end
 end
 
-local function setStatus(text, holdSeconds)
+local function setStatus(text: any, ...: any)
+	local holdSeconds = ...
 	local now = os.clock()
 	if holdSeconds and holdSeconds > 0 then
 		statusHoldText = text
@@ -1316,7 +1347,7 @@ local function setStatus(text, holdSeconds)
 	refreshStatus()
 end
 
-local function currentFriend()
+local function currentFriend(): any
 	if not lockedGuy then
 		return nil
 	end
@@ -1328,7 +1359,7 @@ local function currentFriend()
 	return nil
 end
 
-local function hasFriendInFront()
+local function hasFriendInFront(): any
 	if not lockedGuy then
 		return false
 	end
@@ -1340,17 +1371,17 @@ local function hasFriendInFront()
 	return false
 end
 
-local function filterFrontCharacters(characters)
-	local list = {}
-	local myCharacter = LocalPlayer.Character
-	local myRoot = rootOf(myCharacter)
-	local myHumanoid = humanoidOf(myCharacter)
+local function filterFrontCharacters(characters: any): any
+	local list: any = {}
+	local myCharacter: any = LocalPlayer.Character
+	local myRoot: any = rootOf(myCharacter)
+	local myHumanoid: any = humanoidOf(myCharacter)
 	if not myRoot or not myHumanoid or myHumanoid.Health <= 0 then
 		return list
 	end
-	local camera = workspace.CurrentCamera
-	local lookSource = camera and camera.CFrame.LookVector or myRoot.CFrame.LookVector
-	local lookFlat = flat(lookSource)
+	local camera: any = workspace.CurrentCamera
+	local lookSource: any = camera and camera.CFrame.LookVector or myRoot.CFrame.LookVector
+	local lookFlat: any = flat(lookSource)
 	if lookFlat.Magnitude < 0.001 then
 		lookFlat = flat(myRoot.CFrame.LookVector)
 	end
@@ -1358,14 +1389,14 @@ local function filterFrontCharacters(characters)
 		return list
 	end
 	lookFlat = lookFlat.Unit
-	local myPosition = myRoot.Position
-	local ranked = {}
+	local myPosition: any = myRoot.Position
+	local ranked: any = {}
 	for _, character in ipairs(characters) do
 		if character ~= myCharacter and isAlive(character) then
-			local root = rootOf(character)
+			local root: any = rootOf(character)
 			if root then
-				local offset = flat(root.Position - myPosition)
-				local distance = offset.Magnitude
+				local offset: any = flat(root.Position - myPosition)
+				local distance: any = offset.Magnitude
 				if distance <= CONFIG.MaxDistance then
 					local forwardDot = 1
 					if distance > 0.05 then
@@ -1378,7 +1409,7 @@ local function filterFrontCharacters(characters)
 			end
 		end
 	end
-	table.sort(ranked, function(a, b)
+	table.sort(ranked, function(a: any, b: any)
 		return a.distance < b.distance
 	end)
 	for _, entry in ipairs(ranked) do
@@ -1410,7 +1441,7 @@ local function dispatchM1()
 	end)
 end
 
-local function sendCounterM1(attacker)
+local function sendCounterM1(attacker: any)
 	if not autoEnabled or not chainArmed then
 		return false
 	end
@@ -1432,7 +1463,7 @@ local function sendCounterM1(attacker)
 	return true
 end
 
-local function scheduleCounterM1(attacker)
+local function scheduleCounterM1(attacker: any)
 	if not autoEnabled or not chainArmed then
 		return
 	end
@@ -1474,7 +1505,7 @@ local function handleReaction()
 	scheduleCounterM1(attacker)
 end
 
-local function breakChain(reason)
+local function breakChain(reason: any)
 	if not chainArmed then
 		return
 	end
@@ -1497,12 +1528,14 @@ local function breakChain(reason)
 	else
 		setStatus(chainReason)
 	end
-	if guiRefs.onArmed then
-		pcall(guiRefs.onArmed, false)
+	if guiOnArmed then
+		pcall(function()
+			guiOnArmed(false)
+		end)
 	end
 end
 
-local function lockChain(guy, now)
+local function lockChain(guy: any, now: any)
 	if chainArmed or not guy or not isAlive(guy) then
 		return
 	end
@@ -1516,12 +1549,14 @@ local function lockChain(guy, now)
 	end
 	chainReason = "Armed  ·  waiting for friend M1"
 	setStatus(chainReason)
-	if guiRefs.onArmed then
-		pcall(guiRefs.onArmed, true)
+	if guiOnArmed then
+		pcall(function()
+			guiOnArmed(true)
+		end)
 	end
 end
 
-local function onThreatHandler(character, move, hitAt, endsAt, track)
+local function onThreatHandler(character: any, move: any, hitAt: any, endsAt: any, track: any)
 	if not autoEnabled or not chainArmed then
 		return false
 	end
@@ -1555,7 +1590,7 @@ local function unbindLocalCharacter()
 	table.clear(localConnections)
 end
 
-local function recordLocalDamage(value)
+local function recordLocalDamage(value: any)
 	if value == nil then
 		return
 	end
@@ -1573,25 +1608,32 @@ local function recordLocalDamage(value)
 	end
 end
 
-local function bindLocalCharacter(character)
+local function bindLocalCharacter(character: any)
 	unbindLocalCharacter()
 	localCharacter = character
 	if not character then
 		return
 	end
-	table.insert(localConnections, character:GetAttributeChangedSignal("LastDamageDone"):Connect(function()
-		local ok, value = pcall(character.GetAttribute, character, "LastDamageDone")
+	local damageConnection: any = character:GetAttributeChangedSignal("LastDamageDone"):Connect(function()
+		local ok, value = pcall(function()
+			return character:GetAttribute("LastDamageDone")
+		end)
 		if ok then
 			recordLocalDamage(value)
 		end
-	end))
+	end)
+	table.insert(localConnections, damageConnection)
 	local lastReactValue = 0
-	local okReact, currentReact = pcall(character.GetAttribute, character, "BlockReact")
+	local okReact, currentReact = pcall(function()
+		return character:GetAttribute("BlockReact")
+	end)
 	if okReact and type(currentReact) == "number" then
 		lastReactValue = math.abs(currentReact)
 	end
-	table.insert(localConnections, character:GetAttributeChangedSignal("BlockReact"):Connect(function()
-		local ok, value = pcall(character.GetAttribute, character, "BlockReact")
+	local reactConnection: any = character:GetAttributeChangedSignal("BlockReact"):Connect(function()
+		local ok, value = pcall(function()
+			return character:GetAttribute("BlockReact")
+		end)
 		if not ok then
 			return
 		end
@@ -1602,21 +1644,24 @@ local function bindLocalCharacter(character)
 		elseif numeric < lastReactValue then
 			lastReactValue = numeric
 		end
-	end))
+	end)
+	table.insert(localConnections, reactConnection)
 	local humanoid = humanoidOf(character)
 	if humanoid then
 		local lastLocalHealth = humanoid.Health
-		table.insert(localConnections, humanoid.HealthChanged:Connect(function(health)
+		local healthConnection: any = humanoid.HealthChanged:Connect(function(health: any)
 			if health < lastLocalHealth - 0.01 and chainArmed then
 				breakChain("interrupted")
 			end
 			lastLocalHealth = health
-		end))
-		table.insert(localConnections, humanoid.StateChanged:Connect(function(_, newState)
+		end)
+		table.insert(localConnections, healthConnection)
+		local stateConnection: any = humanoid.StateChanged:Connect(function(_: any, newState: any)
 			if chainArmed and STUN_STATES[newState] then
 				breakChain("interrupted")
 			end
-		end))
+		end)
+		table.insert(localConnections, stateConnection)
 	end
 end
 
@@ -1625,18 +1670,18 @@ local function chainTick()
 		return
 	end
 	local now = os.clock()
-	local myCharacter = LocalPlayer.Character
+	local myCharacter: any = LocalPlayer.Character
 	if myCharacter and myCharacter ~= localCharacter then
 		bindLocalCharacter(myCharacter)
 	end
-	local allCharacters = collectCharacters()
-	local seen = {}
+	local allCharacters: any = collectCharacters()
+	local seen: any = {}
 	for _, character in ipairs(allCharacters) do
 		seen[character] = true
-		local humanoid = humanoidOf(character)
+		local humanoid: any = humanoidOf(character)
 		if humanoid then
-			local health = humanoid.Health
-			local previous = lastHealth[character]
+			local health: any = humanoid.Health
+			local previous: any = lastHealth[character]
 			if previous and health < previous - 0.01 then
 				pendingGuyHit[character] = now
 				if chainArmed and character == lockedGuy then
@@ -1664,7 +1709,7 @@ local function chainTick()
 		refreshStatus()
 		return
 	end
-	local myHumanoid = humanoidOf(myCharacter)
+	local myHumanoid: any = humanoidOf(myCharacter)
 	if not myCharacter or not rootOf(myCharacter) or not myHumanoid or myHumanoid.Health <= 0 then
 		if chainArmed then
 			breakChain("down")
@@ -1716,7 +1761,7 @@ local function chainTick()
 	end
 end
 
-local function setAutoEnabled(value)
+local function setAutoEnabled(value: any)
 	value = value and true or false
 	if autoEnabled == value then
 		return
@@ -1734,12 +1779,14 @@ local function setAutoEnabled(value)
 		setStatus("Ready")
 	end
 	getgenv().sigmaandskibidi_enabled = autoEnabled
-	if guiRefs.refreshEnabled then
-		pcall(guiRefs.refreshEnabled, autoEnabled)
+	if guiRefreshEnabled then
+		pcall(function()
+			guiRefreshEnabled(autoEnabled)
+		end)
 	end
 end
 
-local function setMode(mode)
+local function setMode(mode: any)
 	local normalized = mode == "Camera" and "Camera" or "Silent"
 	CONFIG.Mode = normalized
 	getgenv().sigmaandskibidi_mode = normalized
@@ -1747,14 +1794,16 @@ local function setMode(mode)
 	if normalized == "Camera" and chainArmed and lockedGuy then
 		rotation.track(lockedGuy, 0.35)
 	end
-	if guiRefs.refreshMode then
-		pcall(guiRefs.refreshMode, normalized)
+	if guiRefreshMode then
+		pcall(function()
+			guiRefreshMode(normalized)
+		end)
 	end
 end
 
-local keybindConnection
-local playerCharacterConnection
-local api
+local keybindConnection: any = nil
+local playerCharacterConnection: any = nil
+local api: any = nil
 
 local function unload()
 	if unloaded then
@@ -1779,8 +1828,8 @@ local function unload()
 		playerCharacterConnection:Disconnect()
 		playerCharacterConnection = nil
 	end
-	if guiRefs.destroy then
-		pcall(guiRefs.destroy)
+	if guiDestroy then
+		pcall(guiDestroy)
 	end
 	restoreNetworkFlags()
 	if getgenv().sigmaandskibidi_unload == unload then
@@ -1790,20 +1839,17 @@ local function unload()
 	getgenv().sigmaandskibidi_enabled = false
 end
 
-keybindConnection = UserInputService.InputBegan:Connect(function(input, processed)
+keybindConnection = UserInputService.InputBegan:Connect(function(input: any, processed: any)
 	if not input or unloaded then
 		return
 	end
 	if keybindChanging then
 		if input.UserInputType == Enum.UserInputType.Keyboard then
 			local key = input.KeyCode
-			if key == Enum.KeyCode.Unknown then
-				return
-			end
 			if key == Enum.KeyCode.Escape then
 				keybindChanging = false
-				if guiRefs.refreshKeycap then
-					pcall(guiRefs.refreshKeycap)
+				if guiRefreshKeycap then
+					pcall(guiRefreshKeycap)
 				end
 				return
 			end
@@ -1813,8 +1859,8 @@ keybindConnection = UserInputService.InputBegan:Connect(function(input, processe
 			ToggleKey = key
 			getgenv().sigmaandskibidi_keybind = key
 			keybindChanging = false
-			if guiRefs.refreshKeycap then
-				pcall(guiRefs.refreshKeycap)
+			if guiRefreshKeycap then
+				pcall(guiRefreshKeycap)
 			end
 		end
 		return
@@ -1833,7 +1879,7 @@ getgenv().sigmaandskibidi_keybind = ToggleKey
 rotation.setMode(CONFIG.Mode)
 
 bindLocalCharacter(LocalPlayer.Character)
-playerCharacterConnection = LocalPlayer.CharacterAdded:Connect(function(character)
+playerCharacterConnection = LocalPlayer.CharacterAdded:Connect(function(character: any)
 	bindLocalCharacter(character)
 	breakChain("respawned")
 end)
@@ -1954,8 +2000,9 @@ local COLORS = {
 	Ink = Color3.fromRGB(17, 18, 24),
 }
 
-local function makeInstance(className, props, children)
-	local object = Instance.new(className)
+local function makeInstance(className: any, props: any, ...: any): any
+	local children = ...
+	local object: any = Instance.new(className)
 	for key, value in pairs(props) do
 		if key ~= "Parent" then
 			object[key] = value
@@ -1963,7 +2010,8 @@ local function makeInstance(className, props, children)
 	end
 	if children then
 		for _, child in ipairs(children) do
-			child.Parent = object
+			local childObject: any = child
+			childObject.Parent = object
 		end
 	end
 	if props.Parent then
@@ -1972,14 +2020,14 @@ local function makeInstance(className, props, children)
 	return object
 end
 
-local function rounded(parent, radius)
+local function rounded(parent: any, radius: any): any
 	return makeInstance("UICorner", {
 		CornerRadius = UDim.new(0, radius),
 		Parent = parent,
 	})
 end
 
-local function stroked(parent, color, thickness)
+local function stroked(parent: any, color: any, thickness: any): any
 	return makeInstance("UIStroke", {
 		Color = color,
 		Thickness = thickness or 1,
@@ -1988,7 +2036,7 @@ local function stroked(parent, color, thickness)
 	})
 end
 
-local function makeLabel(props)
+local function makeLabel(props: any): any
 	local base = {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -2004,7 +2052,7 @@ local function makeLabel(props)
 	return makeInstance("TextLabel", base)
 end
 
-local function makeButton(props)
+local function makeButton(props: any): any
 	local base = {
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
@@ -2019,7 +2067,7 @@ local function makeButton(props)
 	return makeInstance("TextButton", base)
 end
 
-local function makeDivider(parent, x, y, width, color)
+local function makeDivider(parent: any, x: any, y: any, width: any, color: any): any
 	return makeInstance("Frame", {
 		BackgroundColor3 = color or COLORS.StrokeSoft,
 		BorderSizePixel = 0,
@@ -2035,7 +2083,7 @@ for index = 1, #B64_CHARS do
 	b64Values[string.byte(B64_CHARS, index)] = index - 1
 end
 
-local function decodeBase64(data)
+local function decodeBase64(data: any)
 	local pieces = {}
 	local count = 0
 	local accumulator = 0
@@ -2061,7 +2109,7 @@ local function decodeBase64(data)
 	return table.concat(pieces)
 end
 
-local function loadEmbeddedAsset(key, filename, encoded)
+local function loadEmbeddedAsset(key: any, filename: any, encoded: any)
 	if type(encoded) ~= "string" or #encoded == 0 then
 		return nil
 	end
@@ -2078,7 +2126,9 @@ local function loadEmbeddedAsset(key, filename, encoded)
 	end
 	local exists = false
 	if type(isfile) == "function" then
-		local ok, result = pcall(isfile, filename)
+		local ok, result = pcall(function()
+			return isfile(filename)
+		end)
 		exists = ok and result == true
 	end
 	if not exists then
@@ -2086,12 +2136,16 @@ local function loadEmbeddedAsset(key, filename, encoded)
 		if #decoded == 0 then
 			return nil
 		end
-		local ok = pcall(writefile, filename, decoded)
+		local ok = pcall(function()
+			writefile(filename, decoded)
+		end)
 		if not ok then
 			return nil
 		end
 	end
-	local ok, uri = pcall(getcustomasset, filename)
+	local ok, uri = pcall(function()
+		return getcustomasset(filename)
+	end)
 	if ok and type(uri) == "string" and #uri > 0 then
 		cache[key] = uri
 		return uri
@@ -2099,7 +2153,7 @@ local function loadEmbeddedAsset(key, filename, encoded)
 	return nil
 end
 
-local function encodeQuery(text)
+local function encodeQuery(text: any)
 	local ok, encoded = pcall(function()
 		return HttpService:UrlEncode(tostring(text))
 	end)
@@ -2109,26 +2163,30 @@ local function encodeQuery(text)
 	return tostring(text)
 end
 
-local function httpGet(url)
+local function httpGet(url: any): any
 	local ok, body = pcall(function()
-		if type(request) == "function" then
-			local response = request({Url = url, Method = "GET"})
-			if type(response) == "table" then
-				return response.Body or response.body
-			end
-		elseif type(http_request) == "function" then
-			local response = http_request({Url = url, Method = "GET"})
-			if type(response) == "table" then
-				return response.Body or response.body
-			end
+		local response: any = request({Url = url, Method = "GET"})
+		if type(response) == "table" then
+			return response.Body or response.body
 		end
 		return nil
 	end)
 	if ok and type(body) == "string" and #body > 0 then
 		return body
 	end
+	local ok2, body2 = pcall(function()
+		local response: any = http_request({Url = url, Method = "GET"})
+		if type(response) == "table" then
+			return response.Body or response.body
+		end
+		return nil
+	end)
+	if ok2 and type(body2) == "string" and #body2 > 0 then
+		return body2
+	end
 	local fallbackOk, fallbackBody = pcall(function()
-		return game:HttpGet(url)
+		local gameAny: any = game
+		return gameAny:HttpGet(url)
 	end)
 	if fallbackOk and type(fallbackBody) == "string" and #fallbackBody > 0 then
 		return fallbackBody
@@ -2136,7 +2194,7 @@ local function httpGet(url)
 	return nil
 end
 
-local function decodeJson(body)
+local function decodeJson(body: any): any
 	if type(body) ~= "string" or #body == 0 then
 		return nil
 	end
@@ -2149,7 +2207,7 @@ local function decodeJson(body)
 	return nil
 end
 
-local function serverListFrom(decoded)
+local function serverListFrom(decoded: any): any
 	if type(decoded) ~= "table" then
 		return nil
 	end
@@ -2170,9 +2228,9 @@ local function serverListFrom(decoded)
 	return nil
 end
 
-local function regionFromServer(entry)
+local function regionFromServer(entry: any): (any, any)
 	if type(entry) ~= "table" then
-		return nil
+		return nil, nil
 	end
 	local city = entry.city
 	local countryCode = entry.region_code or entry.country_code
@@ -2186,10 +2244,10 @@ local function regionFromServer(entry)
 		end
 		return city, nil
 	end
-	return nil
+	return nil, nil
 end
 
-local function jobIdFromEntry(entry)
+local function jobIdFromEntry(entry: any): any
 	if type(entry) == "string" then
 		if #entry > 8 then
 			return entry
@@ -2211,17 +2269,17 @@ local function jobIdFromEntry(entry)
 	return nil
 end
 
-local function findHopCandidate()
-	local placeId = game.PlaceId
-	local currentJob = game.JobId
+local function findHopCandidate(): (any, any)
+	local placeId: any = game.PlaceId
+	local currentJob: any = game.JobId
 	if type(currentJob) ~= "string" or #currentJob == 0 then
 		return nil, "No live server"
 	end
 	local detailsUrl = "https://apis.rovalra.com/v1/servers/details?place_id=" .. tostring(placeId) .. "&server_ids=" .. encodeQuery(currentJob)
-	local details = decodeJson(httpGet(detailsUrl))
-	local city
-	local countryCode
-	local detailsList = serverListFrom(details)
+	local details: any = decodeJson(httpGet(detailsUrl))
+	local city: any = nil
+	local countryCode: any = nil
+	local detailsList: any = serverListFrom(details)
 	if detailsList then
 		for _, entry in ipairs(detailsList) do
 			local foundCity, foundCountryCode = regionFromServer(entry)
@@ -2232,15 +2290,15 @@ local function findHopCandidate()
 			end
 		end
 	end
-	local candidates = {}
-	local seen = {[currentJob] = true}
+	local candidates: any = {}
+	local seen: any = {[currentJob] = true}
 	if city then
 		local regionUrl = "https://apis.rovalra.com/v1/servers/region?place_id=" .. tostring(placeId) .. "&limit=100&city=" .. encodeQuery(city)
 		if countryCode and #countryCode == 2 then
 			regionUrl = regionUrl .. "&country=" .. encodeQuery(countryCode)
 		end
 		regionUrl = regionUrl .. "&cursor=0"
-		local regionList = serverListFrom(decodeJson(httpGet(regionUrl)))
+		local regionList: any = serverListFrom(decodeJson(httpGet(regionUrl)))
 		if regionList then
 			for _, entry in ipairs(regionList) do
 				local id = jobIdFromEntry(entry)
@@ -2255,7 +2313,7 @@ local function findHopCandidate()
 		return candidates[math.random(1, #candidates)], city
 	end
 	local publicUrl = "https://games.roblox.com/v1/games/" .. tostring(placeId) .. "/servers/Public?limit=100&sortOrder=Asc&excludeFullGames=true"
-	local publicList = serverListFrom(decodeJson(httpGet(publicUrl)))
+	local publicList: any = serverListFrom(decodeJson(httpGet(publicUrl)))
 	if publicList then
 		for _, entry in ipairs(publicList) do
 			local id = jobIdFromEntry(entry)
@@ -2307,12 +2365,12 @@ local function hopServer()
 end
 
 local function buildGui()
-	local refreshKeycap
-	local refreshMode
-	local refreshEnabled
-	local modeButtons = {}
-	local guiConnections = {}
-	local guiExternalConnections = {}
+	local function refreshKeycap() end
+	local function refreshMode() end
+	local function refreshEnabled() end
+	local modeButtons: any = {}
+	local guiConnections: any = {}
+	local guiExternalConnections: any = {}
 
 	if not PlayerGui then
 		return
@@ -2326,8 +2384,6 @@ local function buildGui()
 		DisplayOrder = 50,
 		Parent = PlayerGui,
 	})
-	guiRefs.gui = screenGui
-
 	local window = makeInstance("Frame", {
 		Name = "Window",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -2382,7 +2438,7 @@ local function buildGui()
 		})
 	end
 
-	local function addArtFade(x, opaqueLeft)
+	local function addArtFade(x: any, opaqueLeft: any)
 		local fade = makeInstance("Frame", {
 			BackgroundColor3 = COLORS.Base,
 			BorderSizePixel = 0,
@@ -2609,7 +2665,7 @@ local function buildGui()
 	})
 	makeDivider(content, 184, 263, 224, COLORS.StrokeSoft)
 
-	local function hookHover(target, idleColor, hoverColor, stroke, strokeIdle, strokeHover)
+	local function hookHover(target: any, idleColor: any, hoverColor: any, stroke: any, strokeIdle: any, strokeHover: any)
 		target.MouseEnter:Connect(function()
 			target.BackgroundColor3 = hoverColor
 			if stroke and strokeHover then
@@ -2672,7 +2728,7 @@ local function buildGui()
 		Size = UDim2.fromOffset(360, 16),
 		Parent = content,
 	})
-	guiRefs.statusLabel = statusLabel
+	guiStatusLabel = statusLabel
 
 	makeLabel({
 		Text = "MODE",
@@ -2683,7 +2739,7 @@ local function buildGui()
 		Parent = content,
 	})
 
-	local function makeModeButton(value, x)
+	local function makeModeButton(value: any, x: any): any
 		local modeButton = makeButton({
 			Text = value,
 			TextSize = 11,
@@ -2720,7 +2776,7 @@ local function buildGui()
 	local ownerUri = loadEmbeddedAsset("owner", "sigmaandskibidi_owner.jpg", AVATAR_OWNER_B64)
 	local testerUri = loadEmbeddedAsset("tester", "sigmaandskibidi_tester.jpg", AVATAR_TESTER_B64)
 
-	local function createAvatar(x, y, size, initial, imageUri, fillColor, textColor, strokeColor)
+	local function createAvatar(x: any, y: any, size: any, initial: any, imageUri: any, fillColor: any, textColor: any, strokeColor: any): any
 		local frame = makeInstance("Frame", {
 			BackgroundColor3 = fillColor,
 			BorderSizePixel = 0,
@@ -2914,7 +2970,7 @@ local function buildGui()
 	local dragging = false
 	local dragStartMouse = Vector2.zero
 	local dragStartPosition = Vector2.zero
-	dragBar.InputBegan:Connect(function(input)
+	dragBar.InputBegan:Connect(function(input: any)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
 			dragStartMouse = Vector2.new(input.Position.X, input.Position.Y)
@@ -2929,7 +2985,7 @@ local function buildGui()
 			)
 		end
 	end)
-	table.insert(guiExternalConnections, UserInputService.InputChanged:Connect(function(input)
+	table.insert(guiExternalConnections, UserInputService.InputChanged:Connect(function(input: any)
 		if not dragging then
 			return
 		end
@@ -2938,7 +2994,7 @@ local function buildGui()
 			window.Position = UDim2.fromOffset(dragStartPosition.X + delta.X, dragStartPosition.Y + delta.Y)
 		end
 	end))
-	table.insert(guiExternalConnections, UserInputService.InputEnded:Connect(function(input)
+	table.insert(guiExternalConnections, UserInputService.InputEnded:Connect(function(input: any)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = false
 		end
@@ -2967,7 +3023,7 @@ local function buildGui()
 		task.defer(updatePlayerCount)
 	end))
 
-	refreshMode = function(mode)
+	refreshMode = function(mode: any)
 		for value, entry in pairs(modeButtons) do
 			local active = value == mode
 			entry.button:SetAttribute("Active", active)
@@ -2982,7 +3038,7 @@ local function buildGui()
 			end
 		end
 	end
-	guiRefs.refreshMode = refreshMode
+	guiRefreshMode = refreshMode
 
 	refreshKeycap = function()
 		local active = autoEnabled == true
@@ -2992,24 +3048,24 @@ local function buildGui()
 		keycapButton.Text = keybindChanging and "..." or keyLabel(ToggleKey)
 		toggleLabel.TextColor3 = active and COLORS.Accent or COLORS.Muted
 	end
-	guiRefs.refreshKeycap = refreshKeycap
+	guiRefreshKeycap = refreshKeycap
 
-	refreshEnabled = function(enabled)
+	refreshEnabled = function(enabled: any)
 		refreshKeycap()
-		if guiRefs.statusLabel and guiRefs.statusLabel.Parent then
-			guiRefs.statusLabel.TextColor3 = chainArmed and COLORS.Accent or COLORS.Muted
+		if guiStatusLabel and guiStatusLabel.Parent then
+			guiStatusLabel.TextColor3 = chainArmed and COLORS.Accent or COLORS.Muted
 		end
 		refreshStatus()
 	end
-	guiRefs.refreshEnabled = refreshEnabled
+	guiRefreshEnabled = refreshEnabled
 
-	guiRefs.onArmed = function(armed)
-		if guiRefs.statusLabel and guiRefs.statusLabel.Parent then
-			guiRefs.statusLabel.TextColor3 = armed and COLORS.Accent or COLORS.Muted
+	guiOnArmed = function(armed: any)
+		if guiStatusLabel and guiStatusLabel.Parent then
+			guiStatusLabel.TextColor3 = armed and COLORS.Accent or COLORS.Muted
 		end
 	end
 
-	guiRefs.destroy = function()
+	guiDestroy = function()
 		for _, connection in ipairs(guiConnections) do
 			pcall(function()
 				connection:Disconnect()
@@ -3026,13 +3082,6 @@ local function buildGui()
 		pcall(function()
 			screenGui:Destroy()
 		end)
-		guiRefs.gui = nil
-		guiRefs.statusLabel = nil
-		guiRefs.refreshMode = nil
-		guiRefs.refreshKeycap = nil
-		guiRefs.refreshEnabled = nil
-		guiRefs.onArmed = nil
-		guiRefs.destroy = nil
 	end
 
 	refreshMode(CONFIG.Mode)
