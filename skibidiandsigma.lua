@@ -2389,7 +2389,7 @@ local function buildGui()
 		Parent = PlayerGui,
 	})
 
-	local window = makeInstance("CanvasGroup", {
+	local window = makeInstance("Frame", {
 		Name = "Window",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -2397,7 +2397,6 @@ local function buildGui()
 		BackgroundColor3 = COLORS.Base,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
-		GroupTransparency = 0,
 		Parent = screenGui,
 		ZIndex = 1,
 	})
@@ -2641,15 +2640,15 @@ local function buildGui()
 	attachPress(hideButton)
 
 	local function makePage(id: any)
-		local page = makeInstance("CanvasGroup", {
+		local page = makeInstance("Frame", {
 			Name = id,
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			Size = UDim2.fromScale(1, 1),
-			GroupTransparency = 0,
 			Visible = false,
 			Parent = content,
 		})
+		makeInstance("UIScale", {Name = "PageScale", Scale = 1, Parent = page})
 		pages[id] = page
 		return page
 	end
@@ -3128,12 +3127,11 @@ local function buildGui()
 		Parent = modeDropButton,
 	})
 
-	local modeList = makeInstance("CanvasGroup", {
+	local modeList = makeInstance("Frame", {
 		BackgroundColor3 = Color3.fromRGB(26, 25, 38),
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(490, 280),
 		Size = UDim2.fromOffset(150, 84),
-		GroupTransparency = 1,
 		ClipsDescendants = true,
 		Visible = false,
 		ZIndex = 30,
@@ -3151,14 +3149,15 @@ local function buildGui()
 		modeListOpen = shouldOpen
 		if shouldOpen then
 			modeList.Visible = true
+			modeList.Position = UDim2.fromOffset(490, 276)
 			modeList.Size = UDim2.fromOffset(150, 0)
-			modeList.GroupTransparency = 1
-			playTween(modeList, 0.2, {Size = UDim2.fromOffset(150, 84), GroupTransparency = 0})
+			playTween(modeList, 0.2, {Position = UDim2.fromOffset(490, 280), Size = UDim2.fromOffset(150, 84)})
 		else
-			playTween(modeList, 0.15, {Size = UDim2.fromOffset(150, 0), GroupTransparency = 1})
+			playTween(modeList, 0.15, {Position = UDim2.fromOffset(490, 276), Size = UDim2.fromOffset(150, 0)})
 			task.delay(0.16, function()
 				if not modeListOpen then
 					modeList.Visible = false
+					modeList.Position = UDim2.fromOffset(490, 280)
 					modeList.Size = UDim2.fromOffset(150, 84)
 				end
 			end)
@@ -3431,6 +3430,7 @@ local function buildGui()
 			initial = "A",
 			colorA = Color3.fromRGB(252, 170, 190),
 			colorB = Color3.fromRGB(190, 110, 220),
+			ring = Color3.fromRGB(245, 143, 168),
 			image = ownerUri,
 		},
 		{
@@ -3440,6 +3440,7 @@ local function buildGui()
 			initial = "D",
 			colorA = Color3.fromRGB(130, 150, 245),
 			colorB = Color3.fromRGB(180, 120, 235),
+			ring = Color3.fromRGB(140, 158, 245),
 			image = nil,
 		},
 		{
@@ -3449,6 +3450,7 @@ local function buildGui()
 			initial = "T",
 			colorA = Color3.fromRGB(245, 170, 110),
 			colorB = Color3.fromRGB(205, 95, 130),
+			ring = Color3.fromRGB(200, 150, 250),
 			image = testerUri,
 		},
 		{
@@ -3458,6 +3460,7 @@ local function buildGui()
 			initial = "M",
 			colorA = Color3.fromRGB(115, 205, 185),
 			colorB = Color3.fromRGB(80, 125, 210),
+			ring = Color3.fromRGB(115, 205, 185),
 			image = nil,
 		},
 	}
@@ -3468,14 +3471,13 @@ local function buildGui()
 			BackgroundColor3 = Color3.fromRGB(34, 30, 46),
 			BorderSizePixel = 0,
 			Position = UDim2.fromOffset(x, 74),
-			Size = UDim2.fromOffset(40, 40),
+			Size = UDim2.fromOffset(42, 42),
 			ClipsDescendants = true,
 			Parent = creditsCard,
 		})
-		rounded(avatar, 20)
-		stroked(avatar, COLORS.Stroke, 1)
+		rounded(avatar, 21)
 		if info.image then
-			makeInstance("ImageLabel", {
+			local photo = makeInstance("ImageLabel", {
 				BackgroundTransparency = 1,
 				BorderSizePixel = 0,
 				Image = info.image,
@@ -3484,6 +3486,7 @@ local function buildGui()
 				ZIndex = 2,
 				Parent = avatar,
 			})
+			rounded(photo, 21)
 		else
 			local fill = makeInstance("Frame", {
 				BackgroundColor3 = info.colorA,
@@ -3492,12 +3495,12 @@ local function buildGui()
 				ClipsDescendants = true,
 				Parent = avatar,
 			})
-			rounded(fill, 20)
+			rounded(fill, 21)
 			makeGradient(fill, info.colorA, info.colorB, 45)
 			makeLabel({
 				Text = info.initial,
 				Font = FONT_HEAD,
-				TextSize = 16,
+				TextSize = 17,
 				TextColor3 = COLORS.Ink,
 				Size = UDim2.fromScale(1, 1),
 				TextXAlignment = Enum.TextXAlignment.Center,
@@ -3506,12 +3509,21 @@ local function buildGui()
 				Parent = fill,
 			})
 		end
+		local ring = makeInstance("Frame", {
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 4,
+			Parent = avatar,
+		})
+		rounded(ring, 21)
+		stroked(ring, info.ring, 1.5)
 		makeLabel({
 			Text = info.role,
 			Font = FONT_BOLD,
 			TextSize = 8,
 			TextColor3 = COLORS.Accent,
-			Position = UDim2.fromOffset(x + 50, 72),
+			Position = UDim2.fromOffset(x + 52, 72),
 			Size = UDim2.fromOffset(94, 12),
 			Parent = creditsCard,
 		})
@@ -3520,8 +3532,8 @@ local function buildGui()
 			Font = FONT_BOLD,
 			TextSize = 10,
 			TextColor3 = COLORS.Text,
-			Position = UDim2.fromOffset(x + 50, 84),
-			Size = UDim2.fromOffset(98, 16),
+			Position = UDim2.fromOffset(x + 52, 84),
+			Size = UDim2.fromOffset(96, 16),
 			Parent = creditsCard,
 		})
 		makeLabel({
@@ -3529,13 +3541,24 @@ local function buildGui()
 			Font = FONT_BODY,
 			TextSize = 8,
 			TextColor3 = COLORS.Dim,
-			Position = UDim2.fromOffset(x + 50, 100),
+			Position = UDim2.fromOffset(x + 52, 100),
 			Size = UDim2.fromOffset(94, 12),
 			Parent = creditsCard,
 		})
 	end
 
 	local windowScale = makeInstance("UIScale", {Scale = 1, Parent = window})
+	local windowShade = makeInstance("Frame", {
+		Name = "Shade",
+		BackgroundColor3 = COLORS.BaseDeep,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 60,
+		Parent = window,
+	})
 	local restoreScale = makeInstance("UIScale", {Scale = 1, Parent = restoreChip})
 	local guiOpen = true
 	local closing = false
@@ -3567,14 +3590,18 @@ local function buildGui()
 		playTween(restoreChip, 0.24, {BackgroundTransparency = 0, TextTransparency = 0})
 		playTween(restoreChipStroke, 0.24, {Transparency = 0})
 		playTween(restoreScale, 0.24, {Scale = 1})
+		windowShade.Visible = true
+		windowShade.BackgroundTransparency = 1
 		playTween(windowScale, 0.22, {Scale = 0.94})
-		local fade = playTween(window, 0.2, {GroupTransparency = 1})
+		local fade = playTween(windowShade, 0.18, {BackgroundTransparency = 0})
 		fade.Completed:Connect(function()
 			if token ~= guiTransition then
 				return
 			end
 			if not guiOpen then
 				window.Visible = false
+				windowShade.Visible = false
+				windowShade.BackgroundTransparency = 1
 			end
 			closing = false
 		end)
@@ -3591,9 +3618,16 @@ local function buildGui()
 		local token = guiTransition
 		window.Visible = true
 		windowScale.Scale = 0.94
-		window.GroupTransparency = 1
+		windowShade.Visible = true
+		windowShade.BackgroundTransparency = 0
 		playTween(windowScale, 0.26, {Scale = 1})
-		playTween(window, 0.26, {GroupTransparency = 0})
+		local fade = playTween(windowShade, 0.24, {BackgroundTransparency = 1})
+		fade.Completed:Connect(function()
+			if token == guiTransition and guiOpen then
+				windowShade.Visible = false
+				windowShade.BackgroundTransparency = 1
+			end
+		end)
 		playTween(restoreChip, 0.16, {BackgroundTransparency = 1, TextTransparency = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		playTween(restoreChipStroke, 0.16, {Transparency = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		playTween(restoreScale, 0.16, {Scale = 0.8}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -3690,11 +3724,15 @@ local function buildGui()
 			local active = pageId == id
 			if active then
 				page.Visible = true
-				page.Position = UDim2.fromOffset(14, 0)
-				page.GroupTransparency = 1
-				playTween(page, 0.24, {Position = UDim2.fromOffset(0, 0), GroupTransparency = 0})
+				page.Position = UDim2.fromOffset(16, 0)
+				local pageScale = page:FindFirstChild("PageScale")
+				if pageScale then
+					pageScale.Scale = 0.985
+					playTween(pageScale, 0.24, {Scale = 1})
+				end
+				playTween(page, 0.24, {Position = UDim2.fromOffset(0, 0)})
 			elseif page.Visible then
-				playTween(page, 0.16, {Position = UDim2.fromOffset(-10, 0), GroupTransparency = 1})
+				playTween(page, 0.16, {Position = UDim2.fromOffset(-12, 0)})
 				task.delay(0.17, function()
 					if currentPage ~= pageId then
 						page.Visible = false
