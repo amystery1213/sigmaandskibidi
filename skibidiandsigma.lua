@@ -108,10 +108,10 @@ local CONFIG = {
 	FacingCheck = true,
 	MaxDistance = 30,
 	MinForwardDot = 0.15,
-	CounterM1Delay = 0.34,
-	CounterM1Jitter = 0.05,
-	M1HoldTime = 0.09,
-	CounterM1MinInterval = 0.6,
+	CounterM1Delay = 0.62,
+	CounterM1Jitter = 0.08,
+	M1HoldTime = 0.12,
+	CounterM1MinInterval = 1.1,
 	GuyStunDuration = 1.15,
 	Reach = {
 		forward = 6.0,
@@ -1515,7 +1515,7 @@ local function scheduleCounterM1(attacker: any)
 		return
 	end
 	local jitter = CONFIG.CounterM1Jitter or 0
-	local delay = math.max(CONFIG.CounterM1Delay or 0.34, 0) + math.random() * math.max(jitter, 0)
+	local delay = math.max(CONFIG.CounterM1Delay or 0.62, 0) + math.random() * math.max(jitter, 0)
 	counterToken = counterToken + 1
 	local token = counterToken
 	task.delay(delay, function()
@@ -1535,7 +1535,7 @@ end
 
 local function handleReaction()
 	local now = os.clock()
-	if now - lastReactionHandled < 0.24 then
+	if now - lastReactionHandled < 0.42 then
 		return
 	end
 	lastReactionHandled = now
