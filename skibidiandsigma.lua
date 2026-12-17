@@ -108,12 +108,12 @@ local CONFIG = {
 	FacingCheck = true,
 	MaxDistance = 30,
 	MinForwardDot = 0.15,
-	CounterM1Delay = 0.08,
-	CounterM1Jitter = 0.04,
-	M1HoldTime = 0.12,
-	CounterM1MinInterval = 0.3,
-	CounterReactDebounce = 0.16,
-	CounterM1Flight = 0.22,
+	CounterM1Delay = 0.03,
+	CounterM1Jitter = 0.02,
+	M1HoldTime = 0.09,
+	CounterM1MinInterval = 0.2,
+	CounterReactDebounce = 0.05,
+	CounterM1Flight = 0.16,
 	GuyStunDuration = 1.15,
 	Reach = {
 		forward = 6.0,
@@ -289,35 +289,29 @@ local function collectCharacters(): any
 end
 
 local function pressMouse()
+	if type(mouse1press) == "function" then
+		local nativeOk = pcall(mouse1press)
+		if nativeOk then
+			return true
+		end
+	end
 	local ok = pcall(function()
 		VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
 	end)
-	if ok then
-		return true
-	end
-	if type(mouse1press) == "function" then
-		local fallbackOk = pcall(mouse1press)
-		if fallbackOk then
-			return true
-		end
-	end
-	return false
+	return ok
 end
 
 local function releaseMouse()
-	local ok = pcall(function()
-		VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
-	end)
-	if ok then
-		return true
-	end
 	if type(mouse1release) == "function" then
-		local fallbackOk = pcall(mouse1release)
-		if fallbackOk then
+		local nativeOk = pcall(mouse1release)
+		if nativeOk then
 			return true
 		end
 	end
-	return false
+	local ok = pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+	end)
+	return ok
 end
 local MOTION_WINDOW = 0.12
 local MOTION_KEEP = 0.4
