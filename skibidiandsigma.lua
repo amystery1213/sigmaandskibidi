@@ -1307,11 +1307,13 @@ local lastReactionHandled = 0
 local localCharacter: any = nil
 local localConnections: any = {}
 local guiStatusLabel: any = nil
-local guiOnArmed: (any) -> () = function(armed: any) end
-local guiRefreshEnabled: (any) -> () = function(enabled: any) end
-local guiRefreshMode: (any) -> () = function(mode: any) end
-local guiRefreshKeycap: () -> () = function() end
-local guiDestroy: () -> () = function() end
+local guiCallbacks: any = {
+	onArmed = function(armed: any) end,
+	refreshEnabled = function(enabled: any) end,
+	refreshMode = function(mode: any) end,
+	refreshKeycap = function() end,
+	destroy = function() end,
+}
 local chainReason: any = "Ready"
 local statusHoldUntil = 0
 local statusHoldText: any = nil
@@ -1528,11 +1530,9 @@ local function breakChain(reason: any)
 	else
 		setStatus(chainReason)
 	end
-	if guiOnArmed then
-		pcall(function()
-			guiOnArmed(false)
-		end)
-	end
+	pcall(function()
+		guiCallbacks.onArmed(false)
+	end)
 end
 
 local function lockChain(guy: any, now: any)
@@ -1549,11 +1549,9 @@ local function lockChain(guy: any, now: any)
 	end
 	chainReason = "Armed  ·  waiting for friend M1"
 	setStatus(chainReason)
-	if guiOnArmed then
-		pcall(function()
-			guiOnArmed(true)
-		end)
-	end
+	pcall(function()
+		guiCallbacks.onArmed(true)
+	end)
 end
 
 local function onThreatHandler(character: any, move: any, hitAt: any, endsAt: any, track: any)
@@ -1779,11 +1777,9 @@ local function setAutoEnabled(value: any)
 		setStatus("Ready")
 	end
 	getgenv().sigmaandskibidi_enabled = autoEnabled
-	if guiRefreshEnabled then
-		pcall(function()
-			guiRefreshEnabled(autoEnabled)
-		end)
-	end
+	pcall(function()
+		guiCallbacks.refreshEnabled(autoEnabled)
+	end)
 end
 
 local function setMode(mode: any)
@@ -1794,11 +1790,9 @@ local function setMode(mode: any)
 	if normalized == "Camera" and chainArmed and lockedGuy then
 		rotation.track(lockedGuy, 0.35)
 	end
-	if guiRefreshMode then
-		pcall(function()
-			guiRefreshMode(normalized)
-		end)
-	end
+	pcall(function()
+		guiCallbacks.refreshMode(normalized)
+	end)
 end
 
 local keybindConnection: any = nil
@@ -1828,9 +1822,9 @@ local function unload()
 		playerCharacterConnection:Disconnect()
 		playerCharacterConnection = nil
 	end
-	if guiDestroy then
-		pcall(guiDestroy)
-	end
+	pcall(function()
+		guiCallbacks.destroy()
+	end)
 	restoreNetworkFlags()
 	if getgenv().sigmaandskibidi_unload == unload then
 		getgenv().sigmaandskibidi_unload = nil
@@ -1848,9 +1842,9 @@ keybindConnection = UserInputService.InputBegan:Connect(function(input: any, pro
 			local key = input.KeyCode
 			if key == Enum.KeyCode.Escape then
 				keybindChanging = false
-				if guiRefreshKeycap then
-					pcall(guiRefreshKeycap)
-				end
+				pcall(function()
+					guiCallbacks.refreshKeycap()
+				end)
 				return
 			end
 			if isShiftKey(key) or key == Enum.KeyCode.F then
@@ -1859,9 +1853,9 @@ keybindConnection = UserInputService.InputBegan:Connect(function(input: any, pro
 			ToggleKey = key
 			getgenv().sigmaandskibidi_keybind = key
 			keybindChanging = false
-			if guiRefreshKeycap then
-				pcall(guiRefreshKeycap)
-			end
+			pcall(function()
+				guiCallbacks.refreshKeycap()
+			end)
 		end
 		return
 	end
@@ -2365,9 +2359,11 @@ local function hopServer()
 end
 
 local function buildGui()
-	local refreshKeycap: () -> () = function() end
-	local refreshMode: (any) -> () = function(mode: any) end
-	local refreshEnabled: (any) -> () = function(enabled: any) end
+	local refreshers: any = {
+		keycap = function() end,
+		mode = function(mode: any) end,
+		enabled = function(enabled: any) end,
+	}
 	local modeButtons: any = {}
 	local guiConnections: any = {}
 	local guiExternalConnections: any = {}
@@ -3007,7 +3003,7 @@ local function buildGui()
 		else
 			setStatus(chainReason)
 		end
-		refreshKeycap()
+		refreshers.keycap()
 	end)
 
 	local maxPlayers = Players.MaxPlayers > 0 and Players.MaxPlayers or 15
@@ -3023,7 +3019,7 @@ local function buildGui()
 		task.defer(updatePlayerCount)
 	end))
 
-	refreshMode = function(mode: any)
+	refreshers.mode = function(mode: any)
 		for value, entry in pairs(modeButtons) do
 			local active = value == mode
 			entry.button:SetAttribute("Active", active)
@@ -3038,9 +3034,9 @@ local function buildGui()
 			end
 		end
 	end
-	guiRefreshMode = refreshMode
+	guiCallbacks.refreshMode = refreshers.mode
 
-	refreshKeycap = function()
+	refreshers.keycap = function()
 		local active = autoEnabled == true
 		keycapButton.BackgroundColor3 = active and COLORS.Accent or Color3.fromRGB(26, 29, 40)
 		keycapButton.TextColor3 = active and COLORS.Ink or (keybindChanging and COLORS.Accent or COLORS.Text)
@@ -3048,24 +3044,24 @@ local function buildGui()
 		keycapButton.Text = keybindChanging and "..." or keyLabel(ToggleKey)
 		toggleLabel.TextColor3 = active and COLORS.Accent or COLORS.Muted
 	end
-	guiRefreshKeycap = refreshKeycap
+	guiCallbacks.refreshKeycap = refreshers.keycap
 
-	refreshEnabled = function(enabled: any)
-		refreshKeycap()
+	refreshers.enabled = function(enabled: any)
+		refreshers.keycap()
 		if guiStatusLabel and guiStatusLabel.Parent then
 			guiStatusLabel.TextColor3 = chainArmed and COLORS.Accent or COLORS.Muted
 		end
 		refreshStatus()
 	end
-	guiRefreshEnabled = refreshEnabled
+	guiCallbacks.refreshEnabled = refreshers.enabled
 
-	guiOnArmed = function(armed: any)
+	guiCallbacks.onArmed = function(armed: any)
 		if guiStatusLabel and guiStatusLabel.Parent then
 			guiStatusLabel.TextColor3 = armed and COLORS.Accent or COLORS.Muted
 		end
 	end
 
-	guiDestroy = function()
+	guiCallbacks.destroy = function()
 		for _, connection in ipairs(guiConnections) do
 			pcall(function()
 				connection:Disconnect()
@@ -3084,8 +3080,8 @@ local function buildGui()
 		end)
 	end
 
-	refreshMode(CONFIG.Mode)
-	refreshEnabled(autoEnabled)
+	refreshers.mode(CONFIG.Mode)
+	refreshers.enabled(autoEnabled)
 	refreshStatus()
 end
 
