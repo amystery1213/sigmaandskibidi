@@ -1307,11 +1307,11 @@ local lastReactionHandled = 0
 local localCharacter: any = nil
 local localConnections: any = {}
 local guiStatusLabel: any = nil
-local function guiOnArmed() end
-local function guiRefreshEnabled() end
-local function guiRefreshMode() end
-local function guiRefreshKeycap() end
-local function guiDestroy() end
+local guiOnArmed: (any) -> () = function(armed: any) end
+local guiRefreshEnabled: (any) -> () = function(enabled: any) end
+local guiRefreshMode: (any) -> () = function(mode: any) end
+local guiRefreshKeycap: () -> () = function() end
+local guiDestroy: () -> () = function() end
 local chainReason: any = "Ready"
 local statusHoldUntil = 0
 local statusHoldText: any = nil
@@ -2365,9 +2365,9 @@ local function hopServer()
 end
 
 local function buildGui()
-	local function refreshKeycap() end
-	local function refreshMode() end
-	local function refreshEnabled() end
+	local refreshKeycap: () -> () = function() end
+	local refreshMode: (any) -> () = function(mode: any) end
+	local refreshEnabled: (any) -> () = function(enabled: any) end
 	local modeButtons: any = {}
 	local guiConnections: any = {}
 	local guiExternalConnections: any = {}
