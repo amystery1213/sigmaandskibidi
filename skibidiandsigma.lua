@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
+local TweenService = game:GetService("TweenService")
 local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
 
@@ -107,9 +108,10 @@ local CONFIG = {
 	FacingCheck = true,
 	MaxDistance = 30,
 	MinForwardDot = 0.15,
-	CounterM1Delay = 0.1,
-	M1HoldTime = 0.045,
-	CounterM1MinInterval = 0.18,
+	CounterM1Delay = 0.34,
+	CounterM1Jitter = 0.05,
+	M1HoldTime = 0.09,
+	CounterM1MinInterval = 0.6,
 	GuyStunDuration = 1.15,
 	Reach = {
 		forward = 6.0,
@@ -154,6 +156,14 @@ end
 
 local ToggleKey = savedKey
 local keybindChanging = false
+
+local savedGuiKey = getgenv().sigmaandskibidi_gui_keybind
+if typeof(savedGuiKey) ~= "EnumItem" or savedGuiKey.EnumType ~= Enum.KeyCode then
+	savedGuiKey = Enum.KeyCode.RightControl
+	getgenv().sigmaandskibidi_gui_keybind = savedGuiKey
+end
+local GuiToggleKey = savedGuiKey
+local keybindTarget: any = nil
 
 local function keyLabel(key: any)
 	if not key then
@@ -238,10 +248,39 @@ end
 
 local function collectCharacters(): any
 	local list: any = {}
+	local seen: any = {}
+	local function addCharacter(character: any)
+		if not character or seen[character] then
+			return
+		end
+		if character == LocalPlayer.Character then
+			return
+		end
+		if not character.Parent or not character:IsA("Model") then
+			return
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health <= 0 then
+			return
+		end
+		if not character:FindFirstChild("HumanoidRootPart") then
+			return
+		end
+		seen[character] = true
+		table.insert(list, character)
+	end
 	for _, player in ipairs(Players:GetPlayers()) do
-		local character = player.Character
-		if character and character.Parent then
-			table.insert(list, character)
+		addCharacter(player.Character)
+	end
+	for _, child in ipairs(workspace:GetChildren()) do
+		if child:IsA("Model") then
+			addCharacter(child)
+		elseif child:IsA("Folder") then
+			for _, nested in ipairs(child:GetChildren()) do
+				if nested:IsA("Model") then
+					addCharacter(nested)
+				end
+			end
 		end
 	end
 	return list
@@ -774,6 +813,11 @@ function threats.start(callbacks: any)
 	connectThreat(Players.PlayerAdded, function(player: any)
 		if player ~= LocalPlayer then
 			connectThreat(player.CharacterAdded, watchCharacter)
+		end
+	end)
+	connectThreat(workspace.ChildAdded, function(child: any)
+		if child:IsA("Model") and child:FindFirstChildOfClass("Humanoid") then
+			watchCharacter(child)
 		end
 	end)
 	connectThreat(RunService.Heartbeat, trackMotion)
@@ -1313,6 +1357,7 @@ local guiCallbacks: any = {
 	refreshMode = function(mode: any) end,
 	refreshKeycap = function() end,
 	destroy = function() end,
+	toggleGui = function() end,
 }
 local chainReason: any = "Ready"
 local statusHoldUntil = 0
@@ -1469,7 +1514,8 @@ local function scheduleCounterM1(attacker: any)
 	if not autoEnabled or not chainArmed then
 		return
 	end
-	local delay = math.max(CONFIG.CounterM1Delay or 0.1, 0)
+	local jitter = CONFIG.CounterM1Jitter or 0
+	local delay = math.max(CONFIG.CounterM1Delay or 0.34, 0) + math.random() * math.max(jitter, 0)
 	counterToken = counterToken + 1
 	local token = counterToken
 	task.delay(delay, function()
@@ -1489,7 +1535,7 @@ end
 
 local function handleReaction()
 	local now = os.clock()
-	if now - lastReactionHandled < 0.12 then
+	if now - lastReactionHandled < 0.24 then
 		return
 	end
 	lastReactionHandled = now
@@ -1526,7 +1572,7 @@ local function breakChain(reason: any)
 	end
 	chainReason = autoEnabled and "Watching" or "Ready"
 	if reason then
-		setStatus((autoEnabled and "Watching" or "Ready") .. "  ·  " .. tostring(reason), 1.4)
+		setStatus((autoEnabled and "Watching" or "Ready") .. " | " .. tostring(reason), 1.4)
 	else
 		setStatus(chainReason)
 	end
@@ -1547,7 +1593,7 @@ local function lockChain(guy: any, now: any)
 	if CONFIG.Mode == "Camera" then
 		rotation.track(guy, 0.35)
 	end
-	chainReason = "Armed  ·  waiting for friend M1"
+	chainReason = "Armed | friend M1"
 	setStatus(chainReason)
 	pcall(function()
 		guiCallbacks.onArmed(true)
@@ -1749,7 +1795,7 @@ local function chainTick()
 			if isCharacterStunned(candidate) or hitRecently then
 				lockChain(candidate, now)
 			else
-				chainReason = "Watching  ·  2 ahead"
+				chainReason = "Watching | 2 ahead"
 				refreshStatus()
 			end
 		else
@@ -1837,38 +1883,51 @@ keybindConnection = UserInputService.InputBegan:Connect(function(input: any, pro
 	if not input or unloaded then
 		return
 	end
+	if input.UserInputType ~= Enum.UserInputType.Keyboard then
+		return
+	end
+	local key = input.KeyCode
 	if keybindChanging then
-		if input.UserInputType == Enum.UserInputType.Keyboard then
-			local key = input.KeyCode
-			if key == Enum.KeyCode.Escape then
-				keybindChanging = false
-				pcall(function()
-					guiCallbacks.refreshKeycap()
-				end)
-				return
-			end
-			if isShiftKey(key) or key == Enum.KeyCode.F then
-				return
-			end
-			ToggleKey = key
-			getgenv().sigmaandskibidi_keybind = key
+		if key == Enum.KeyCode.Escape then
 			keybindChanging = false
+			keybindTarget = nil
 			pcall(function()
 				guiCallbacks.refreshKeycap()
 			end)
+			return
 		end
+		if not isAcceptableKey(key) then
+			return
+		end
+		if keybindTarget == "gui" then
+			GuiToggleKey = key
+			getgenv().sigmaandskibidi_gui_keybind = key
+		else
+			ToggleKey = key
+			getgenv().sigmaandskibidi_keybind = key
+		end
+		keybindChanging = false
+		keybindTarget = nil
+		pcall(function()
+			guiCallbacks.refreshKeycap()
+		end)
 		return
 	end
 	if processed then
 		return
 	end
-	if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == ToggleKey then
+	if key == ToggleKey then
 		setAutoEnabled(not autoEnabled)
+	elseif key == GuiToggleKey then
+		pcall(function()
+			guiCallbacks.toggleGui()
+		end)
 	end
 end)
 
 getgenv().sigmaandskibidi_enabled = false
 getgenv().sigmaandskibidi_keybind = ToggleKey
+getgenv().sigmaandskibidi_gui_keybind = GuiToggleKey
 
 rotation.setMode(CONFIG.Mode)
 
@@ -1905,8 +1964,6 @@ api = {
 	unload = unload,
 }
 getgenv().sigmaandskibidi = api
-
-local BG_B64 = [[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]]
 
 local AVATAR_OWNER_B64 = [[/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAQDAwQDAwQEAwQFBAQFBgoHBgYGBg0JCggKDw0QEA8NDw4RExgUERIXEg4PFRwV
 FxkZGxsbEBQdHx0aHxgaGxr/2wBDAQQFBQYFBgwHBwwaEQ8RGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoa
@@ -1978,21 +2035,28 @@ h2Y/7g612unW95dokmsyQwxrjZZxYVR6bsdfpVRo92OjkFJy9+pdeWhOLSfVr6HUtXkSYWyhbO3gj8q2
 oyuI4ZGY4AU/yre8PRRyC4aaYeVMDAY94CycbufpgEehrA8VQPo9jLMjxyLhlX5hkSEfIPxySD7dq4aeZYf61LC3s1+P/BPa
 oVsPhpPDxXKlt/Xc/9k=]]
 
-
 local COLORS = {
-	Base = Color3.fromRGB(16, 18, 24),
-	Sidebar = Color3.fromRGB(11, 13, 18),
-	Accent = Color3.fromRGB(240, 138, 155),
-	AccentHover = Color3.fromRGB(247, 158, 172),
-	Text = Color3.fromRGB(242, 239, 246),
-	Muted = Color3.fromRGB(158, 164, 181),
-	Dim = Color3.fromRGB(101, 108, 126),
-	Panel = Color3.fromRGB(21, 24, 32),
-	PanelHover = Color3.fromRGB(28, 32, 43),
-	Stroke = Color3.fromRGB(44, 48, 62),
-	StrokeSoft = Color3.fromRGB(32, 35, 46),
-	Ink = Color3.fromRGB(17, 18, 24),
+	Base = Color3.fromRGB(18, 19, 27),
+	BaseDeep = Color3.fromRGB(22, 17, 30),
+	Sidebar = Color3.fromRGB(15, 14, 23),
+	Accent = Color3.fromRGB(245, 143, 168),
+	AccentHover = Color3.fromRGB(252, 170, 190),
+	AccentSoft = Color3.fromRGB(255, 190, 206),
+	Violet = Color3.fromRGB(190, 110, 220),
+	Text = Color3.fromRGB(244, 241, 248),
+	Muted = Color3.fromRGB(160, 166, 184),
+	Dim = Color3.fromRGB(108, 114, 134),
+	Panel = Color3.fromRGB(26, 28, 40),
+	PanelHover = Color3.fromRGB(33, 35, 50),
+	Stroke = Color3.fromRGB(52, 48, 66),
+	StrokeSoft = Color3.fromRGB(36, 35, 50),
+	Ink = Color3.fromRGB(20, 16, 26),
+	Success = Color3.fromRGB(122, 228, 172),
 }
+
+local FONT_HEAD = Enum.Font.Oswald
+local FONT_BODY = Enum.Font.Gotham
+local FONT_BOLD = Enum.Font.GothamBold
 
 local function makeInstance(className: any, props: any, ...: any): any
 	local children = ...
@@ -2030,11 +2094,19 @@ local function stroked(parent: any, color: any, thickness: any): any
 	})
 end
 
+local function makeGradient(parent: any, colorA: any, colorB: any, rotation: any): any
+	return makeInstance("UIGradient", {
+		Color = ColorSequence.new(colorA, colorB),
+		Rotation = rotation or 0,
+		Parent = parent,
+	})
+end
+
 local function makeLabel(props: any): any
 	local base = {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Font = Enum.Font.Gotham,
+		Font = FONT_BODY,
 		TextColor3 = COLORS.Text,
 		TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -2050,7 +2122,7 @@ local function makeButton(props: any): any
 	local base = {
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
-		Font = Enum.Font.Gotham,
+		Font = FONT_BODY,
 		TextColor3 = COLORS.Text,
 		TextSize = 12,
 		Text = "",
@@ -2059,16 +2131,6 @@ local function makeButton(props: any): any
 		base[key] = value
 	end
 	return makeInstance("TextButton", base)
-end
-
-local function makeDivider(parent: any, x: any, y: any, width: any, color: any): any
-	return makeInstance("Frame", {
-		BackgroundColor3 = color or COLORS.StrokeSoft,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(x, y),
-		Size = UDim2.fromOffset(width, 1),
-		Parent = parent,
-	})
 end
 
 local B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -2329,7 +2391,7 @@ local function rejoinServer()
 		setStatus("No live server", 2.5)
 		return
 	end
-	setStatus("Rejoining  ·  same server", 4)
+	setStatus("Rejoining | same server", 4)
 	local ok = pcall(function()
 		TeleportService:TeleportToPlaceInstance(game.PlaceId, jobId, LocalPlayer)
 	end)
@@ -2339,7 +2401,7 @@ local function rejoinServer()
 end
 
 local function hopServer()
-	setStatus("Finding region  ·  RoValra", 6)
+	setStatus("Finding region | RoValra", 6)
 	local ok, candidate, regionInfo = pcall(findHopCandidate)
 	if not ok then
 		setStatus("Region lookup failed", 3)
@@ -2349,7 +2411,7 @@ local function hopServer()
 		setStatus(tostring(regionInfo or "No servers found"), 3)
 		return
 	end
-	setStatus("Hopping  ·  " .. tostring(regionInfo or "public"), 5)
+	setStatus("Hopping | " .. tostring(regionInfo or "public"), 5)
 	local teleportOk = pcall(function()
 		TeleportService:TeleportToPlaceInstance(game.PlaceId, candidate, LocalPlayer)
 	end)
@@ -2365,6 +2427,10 @@ local function buildGui()
 		enabled = function(enabled: any) end,
 	}
 	local modeButtons: any = {}
+	local navButtons: any = {}
+	local pages: any = {}
+	local currentPage: any = nil
+	local showPage: any = function(id: any) end
 	local guiConnections: any = {}
 	local guiExternalConnections: any = {}
 
@@ -2380,231 +2446,212 @@ local function buildGui()
 		DisplayOrder = 50,
 		Parent = PlayerGui,
 	})
+
 	local window = makeInstance("Frame", {
 		Name = "Window",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(900, 520),
+		Size = UDim2.fromOffset(880, 560),
 		BackgroundColor3 = COLORS.Base,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = screenGui,
 		ZIndex = 1,
 	})
-	rounded(window, 16)
-	stroked(window, Color3.fromRGB(40, 43, 56), 1)
-
-	local backgroundUri = loadEmbeddedAsset("background", "sigmaandskibidi_bg.jpg", BG_B64)
-	if backgroundUri then
-		makeInstance("ImageLabel", {
-			Name = "BackgroundArt",
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			Image = backgroundUri,
-			ScaleType = Enum.ScaleType.Fit,
-			Position = UDim2.fromOffset(384, 0),
-			Size = UDim2.fromOffset(292, 520),
-			ZIndex = 1,
-			Parent = window,
-		})
-	else
-		local artFallback = makeInstance("Frame", {
-			Name = "BackgroundArt",
-			BackgroundColor3 = Color3.fromRGB(34, 26, 38),
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(384, 0),
-			Size = UDim2.fromOffset(292, 520),
-			ZIndex = 1,
-			Parent = window,
-		})
-		makeInstance("UIGradient", {
-			Color = ColorSequence.new(Color3.fromRGB(52, 32, 46), Color3.fromRGB(16, 18, 24)),
-			Rotation = 60,
-			Parent = artFallback,
-		})
-		makeLabel({
-			Text = "S&S",
-			TextSize = 58,
-			TextColor3 = COLORS.Accent,
-			Size = UDim2.fromScale(1, 1),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			ZIndex = 2,
-			Parent = artFallback,
-		})
-	end
-
-	local function addArtFade(x: any, opaqueLeft: any)
-		local fade = makeInstance("Frame", {
-			BackgroundColor3 = COLORS.Base,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(x, 0),
-			Size = UDim2.fromOffset(118, 520),
-			ZIndex = 2,
-			Parent = window,
-		})
-		local transparency
-		if opaqueLeft then
-			transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0),
-				NumberSequenceKeypoint.new(0.28, 0.6),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-		else
-			transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.72, 0.6),
-				NumberSequenceKeypoint.new(1, 0),
-			})
-		end
-		makeInstance("UIGradient", {
-			Color = ColorSequence.new(Color3.new(1, 1, 1)),
-			Transparency = transparency,
-			Rotation = 0,
-			Parent = fade,
-		})
-	end
-
-	addArtFade(384, true)
-	addArtFade(558, false)
+	rounded(window, 18)
+	stroked(window, COLORS.Stroke, 1)
+	makeGradient(window, COLORS.Base, COLORS.BaseDeep, 115)
 
 	local sidebar = makeInstance("Frame", {
 		Name = "Sidebar",
 		BackgroundColor3 = COLORS.Sidebar,
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(156, 520),
-		ZIndex = 8,
+		Size = UDim2.fromOffset(192, 560),
+		ClipsDescendants = true,
+		ZIndex = 4,
 		Parent = window,
 	})
+	makeGradient(sidebar, Color3.fromRGB(24, 21, 34), Color3.fromRGB(14, 13, 21), 90)
 	makeInstance("Frame", {
+		Name = "Edge",
 		BackgroundColor3 = COLORS.StrokeSoft,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(155, 0),
-		Size = UDim2.fromOffset(1, 520),
-		ZIndex = 9,
-		Parent = window,
+		Position = UDim2.fromOffset(191, 12),
+		Size = UDim2.fromOffset(1, 536),
+		ZIndex = 5,
+		Parent = sidebar,
 	})
 
 	local logoTile = makeInstance("Frame", {
-		BackgroundColor3 = Color3.fromRGB(30, 20, 27),
+		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(18, 20),
-		Size = UDim2.fromOffset(32, 32),
+		Position = UDim2.fromOffset(18, 22),
+		Size = UDim2.fromOffset(40, 40),
 		Parent = sidebar,
 	})
-	rounded(logoTile, 9)
-	stroked(logoTile, Color3.fromRGB(92, 52, 63), 1)
+	rounded(logoTile, 12)
+	makeGradient(logoTile, COLORS.AccentHover, COLORS.Violet, 45)
 	makeLabel({
 		Text = "S&S",
-		TextSize = 9,
-		TextColor3 = COLORS.Accent,
+		Font = FONT_HEAD,
+		TextSize = 14,
+		TextColor3 = COLORS.Ink,
 		Size = UDim2.fromScale(1, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 2,
 		Parent = logoTile,
 	})
 	makeLabel({
 		Text = "SkibidiAndSigma",
-		TextSize = 10,
+		Font = FONT_HEAD,
+		TextSize = 15,
 		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(58, 22),
-		Size = UDim2.fromOffset(92, 16),
+		Position = UDim2.fromOffset(68, 24),
+		Size = UDim2.fromOffset(116, 20),
 		Parent = sidebar,
 	})
 	makeLabel({
 		Text = "BLACKFLASH",
+		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Accent,
-		Position = UDim2.fromOffset(58, 38),
-		Size = UDim2.fromOffset(92, 12),
-		Parent = sidebar,
-	})
-	makeDivider(sidebar, 18, 76, 120, COLORS.StrokeSoft)
-	makeLabel({
-		Text = "MENU",
-		TextSize = 9,
-		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(20, 94),
-		Size = UDim2.fromOffset(80, 12),
-		Parent = sidebar,
-	})
-	local homeTab = makeInstance("Frame", {
-		BackgroundColor3 = Color3.fromRGB(20, 23, 32),
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(12, 112),
-		Size = UDim2.fromOffset(132, 36),
-		Parent = sidebar,
-	})
-	rounded(homeTab, 10)
-	stroked(homeTab, COLORS.StrokeSoft, 1)
-	local activeBar = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.Accent,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(12, 120),
-		Size = UDim2.fromOffset(3, 20),
-		Parent = sidebar,
-	})
-	rounded(activeBar, 2)
-	local diamond = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.Accent,
-		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(30, 130),
-		Size = UDim2.fromOffset(7, 7),
-		Rotation = 45,
-		Parent = sidebar,
-	})
-	rounded(diamond, 1)
-	makeLabel({
-		Text = "Home",
-		TextSize = 13,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(44, 121),
-		Size = UDim2.fromOffset(80, 18),
+		Position = UDim2.fromOffset(68, 43),
+		Size = UDim2.fromOffset(114, 12),
 		Parent = sidebar,
 	})
 
-	makeDivider(sidebar, 18, 446, 120, COLORS.StrokeSoft)
-	local keybindPanel = makeInstance("Frame", {
-		BackgroundColor3 = Color3.fromRGB(16, 18, 26),
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(12, 456),
-		Size = UDim2.fromOffset(132, 38),
+	makeLabel({
+		Text = "MENU",
+		Font = FONT_BOLD,
+		TextSize = 8,
+		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(22, 92),
+		Size = UDim2.fromOffset(100, 12),
 		Parent = sidebar,
 	})
-	rounded(keybindPanel, 9)
-	stroked(keybindPanel, COLORS.StrokeSoft, 1)
-	local keycapButton = makeButton({
-		Text = keyLabel(ToggleKey),
-		TextSize = 9,
-		TextScaled = true,
-		TextColor3 = COLORS.Text,
-		BackgroundColor3 = Color3.fromRGB(26, 29, 40),
-		Position = UDim2.fromOffset(8, 7),
-		Size = UDim2.fromOffset(44, 24),
-		Parent = keybindPanel,
+
+	local function paintNav(id: any, active: any)
+		local entry = navButtons[id]
+		if not entry then
+			return
+		end
+		entry.button:SetAttribute("Active", active == true)
+		entry.button.BackgroundColor3 = COLORS.Accent
+		entry.button.BackgroundTransparency = active and 0 or 1
+		entry.gradient.Enabled = active == true
+		entry.stroke.Transparency = active and 0 or 1
+		entry.stroke.Color = active and COLORS.AccentSoft or COLORS.Stroke
+		entry.marker.BackgroundTransparency = active and 0 or 1
+		entry.label.TextColor3 = active and COLORS.Ink or COLORS.Muted
+	end
+
+	local function makeNav(id: any, labelText: any, y: any)
+		local button = makeButton({
+			Text = "",
+			BackgroundTransparency = 1,
+			BackgroundColor3 = COLORS.Accent,
+			Position = UDim2.fromOffset(14, y),
+			Size = UDim2.fromOffset(164, 42),
+			Parent = sidebar,
+		})
+		rounded(button, 12)
+		local stroke = stroked(button, COLORS.Stroke, 1)
+		stroke.Transparency = 1
+		local gradient = makeGradient(button, COLORS.AccentHover, COLORS.Violet, 45)
+		gradient.Enabled = false
+		local marker = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Ink,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(22, 21),
+			Size = UDim2.fromOffset(6, 6),
+			Rotation = 45,
+			BackgroundTransparency = 1,
+			Parent = button,
+		})
+		rounded(marker, 2)
+		local label = makeLabel({
+			Text = labelText,
+			Font = FONT_BOLD,
+			TextSize = 12,
+			TextColor3 = COLORS.Muted,
+			Position = UDim2.fromOffset(38, 12),
+			Size = UDim2.fromOffset(118, 18),
+			ZIndex = 2,
+			Parent = button,
+		})
+		navButtons[id] = {button = button, stroke = stroke, gradient = gradient, marker = marker, label = label}
+		button.MouseEnter:Connect(function()
+			if button:GetAttribute("Active") == true then
+				return
+			end
+			button.BackgroundColor3 = COLORS.PanelHover
+			button.BackgroundTransparency = 0
+			stroke.Transparency = 0
+			stroke.Color = COLORS.Stroke
+			label.TextColor3 = COLORS.Text
+		end)
+		button.MouseLeave:Connect(function()
+			if button:GetAttribute("Active") == true then
+				return
+			end
+			paintNav(id, false)
+		end)
+		button.MouseButton1Click:Connect(function()
+			showPage(id)
+		end)
+	end
+
+	makeNav("home", "Home", 112)
+	makeNav("main", "Main Script", 160)
+	makeNav("settings", "Settings", 208)
+
+	local statusCard = makeInstance("Frame", {
+		Name = "StatusCard",
+		BackgroundColor3 = Color3.fromRGB(26, 23, 36),
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(14, 460),
+		Size = UDim2.fromOffset(164, 52),
+		Parent = sidebar,
 	})
-	rounded(keycapButton, 6)
-	local keycapStroke = stroked(keycapButton, Color3.fromRGB(52, 56, 72), 1)
-	makeInstance("UITextSizeConstraint", {
-		MaxTextSize = 9,
-		MinTextSize = 6,
-		Parent = keycapButton,
+	rounded(statusCard, 12)
+	stroked(statusCard, COLORS.StrokeSoft, 1)
+	local statusDot = makeInstance("Frame", {
+		BackgroundColor3 = COLORS.Dim,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(14, 13),
+		Size = UDim2.fromOffset(8, 8),
+		Parent = statusCard,
 	})
-	local toggleLabel = makeLabel({
-		Text = "toggle",
+	rounded(statusDot, 4)
+	makeLabel({
+		Text = "STATUS",
+		Font = FONT_BOLD,
+		TextSize = 8,
+		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(28, 10),
+		Size = UDim2.fromOffset(120, 12),
+		Parent = statusCard,
+	})
+	local statusLabel = makeLabel({
+		Text = "Ready",
+		Font = FONT_BOLD,
 		TextSize = 11,
 		TextColor3 = COLORS.Muted,
-		Position = UDim2.fromOffset(66, 12),
-		Size = UDim2.fromOffset(56, 14),
-		Parent = keybindPanel,
+		Position = UDim2.fromOffset(14, 27),
+		Size = UDim2.fromOffset(140, 16),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = statusCard,
 	})
+	guiStatusLabel = statusLabel
 	makeLabel({
-		Text = "regions · rovalra.com",
-		TextSize = 9,
+		Text = "regions - rovalra.com",
+		TextSize = 8,
 		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(20, 500),
-		Size = UDim2.fromOffset(124, 12),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(14, 528),
+		Size = UDim2.fromOffset(164, 12),
 		Parent = sidebar,
 	})
 
@@ -2612,341 +2659,940 @@ local function buildGui()
 		Name = "Content",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(192, 0),
+		Size = UDim2.fromOffset(688, 560),
 		ZIndex = 3,
 		Parent = window,
 	})
 
-	makeLabel({
-		Text = "SkibidiAndSigma <font color=\"rgb(240,138,155)\">Blackflash</font>",
-		RichText = true,
-		TextSize = 38,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(184, 41),
-		Size = UDim2.fromOffset(640, 48),
+	local restoreChip = makeButton({
+		Text = "S&S",
+		Font = FONT_HEAD,
+		TextSize = 12,
+		TextColor3 = COLORS.Ink,
+		BackgroundColor3 = COLORS.Accent,
+		Position = UDim2.fromOffset(18, 18),
+		Size = UDim2.fromOffset(56, 34),
+		Visible = false,
+		ZIndex = 20,
+		Parent = screenGui,
+	})
+	rounded(restoreChip, 12)
+	makeGradient(restoreChip, COLORS.AccentHover, COLORS.Violet, 45)
+	stroked(restoreChip, COLORS.AccentSoft, 1)
+
+	local hideButton = makeButton({
+		Text = "Hide",
+		Font = FONT_BOLD,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		BackgroundColor3 = COLORS.Panel,
+		Position = UDim2.fromOffset(604, 18),
+		Size = UDim2.fromOffset(56, 28),
+		ZIndex = 10,
 		Parent = content,
+	})
+	rounded(hideButton, 14)
+	local hideStroke = stroked(hideButton, COLORS.Stroke, 1)
+
+	local function makePage(id: any)
+		local page = makeInstance("Frame", {
+			Name = id,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Size = UDim2.fromScale(1, 1),
+			Visible = false,
+			Parent = content,
+		})
+		pages[id] = page
+		return page
+	end
+
+	local function pageHeader(page: any, title: any, subtitle: any)
+		makeLabel({
+			Text = title,
+			Font = FONT_HEAD,
+			TextSize = 28,
+			TextColor3 = COLORS.Text,
+			Position = UDim2.fromOffset(28, 18),
+			Size = UDim2.fromOffset(400, 34),
+			Parent = page,
+		})
+		makeLabel({
+			Text = subtitle,
+			Font = FONT_BODY,
+			TextSize = 11,
+			TextColor3 = COLORS.Muted,
+			Position = UDim2.fromOffset(28, 54),
+			Size = UDim2.fromOffset(520, 16),
+			Parent = page,
+		})
+	end
+
+	local function card(parent: any, x: any, y: any, w: any, h: any, top: any, bottom: any)
+		local frame = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Panel,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(w, h),
+			Parent = parent,
+		})
+		rounded(frame, 16)
+		stroked(frame, COLORS.StrokeSoft, 1)
+		if top and bottom then
+			makeGradient(frame, top, bottom, 90)
+		end
+		return frame
+	end
+
+	local function hoverButton(button: any, stroke: any, baseColor: any, hoverColor: any, baseStroke: any, hoverStroke: any)
+		button.MouseEnter:Connect(function()
+			button.BackgroundColor3 = hoverColor
+			stroke.Color = hoverStroke
+		end)
+		button.MouseLeave:Connect(function()
+			button.BackgroundColor3 = baseColor
+			stroke.Color = baseStroke
+		end)
+	end
+
+	local function accentButton(props: any)
+		local button = makeButton(props)
+		rounded(button, 11)
+		makeGradient(button, COLORS.AccentHover, COLORS.Violet, 45)
+		local stroke = stroked(button, COLORS.AccentSoft, 1)
+		button.MouseEnter:Connect(function()
+			stroke.Color = Color3.fromRGB(255, 220, 230)
+		end)
+		button.MouseLeave:Connect(function()
+			stroke.Color = COLORS.AccentSoft
+		end)
+		return button, stroke
+	end
+
+	local homePage = makePage("home")
+	pageHeader(homePage, "Home", "Auto BlackFlash suite for The Strongest Battlegrounds")
+
+	local hero = card(homePage, 28, 86, 632, 148, Color3.fromRGB(34, 27, 45), Color3.fromRGB(21, 20, 32))
+	local glow = makeInstance("Frame", {
+		BackgroundColor3 = COLORS.Accent,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(22, 22),
+		Size = UDim2.fromOffset(4, 42),
+		Parent = hero,
+	})
+	rounded(glow, 2)
+	makeGradient(glow, COLORS.AccentHover, COLORS.Violet, 90)
+	makeLabel({
+		Text = "SkibidiAndSigma <font color=\"rgb(245,143,168)\">BlackFlash</font>",
+		RichText = true,
+		Font = FONT_HEAD,
+		TextSize = 26,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(38, 16),
+		Size = UDim2.fromOffset(410, 32),
+		Parent = hero,
 	})
 	makeLabel({
 		Text = "The Strongest Battlegrounds",
-		TextSize = 20,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(184, 112),
-		Size = UDim2.fromOffset(360, 28),
-		Parent = content,
+		Font = FONT_BODY,
+		TextSize = 11,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(38, 48),
+		Size = UDim2.fromOffset(360, 16),
+		Parent = hero,
 	})
+	local homeStateChip = makeInstance("Frame", {
+		BackgroundColor3 = Color3.fromRGB(24, 23, 34),
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(38, 80),
+		Size = UDim2.fromOffset(158, 30),
+		Parent = hero,
+	})
+	rounded(homeStateChip, 15)
+	local homeStateStroke = stroked(homeStateChip, COLORS.Stroke, 1)
+	local homeStateDot = makeInstance("Frame", {
+		BackgroundColor3 = COLORS.Dim,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(14, 11),
+		Size = UDim2.fromOffset(8, 8),
+		Parent = homeStateChip,
+	})
+	rounded(homeStateDot, 4)
+	local homeStateLabel = makeLabel({
+		Text = "Auto BlackFlash: OFF",
+		Font = FONT_BOLD,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(30, 8),
+		Size = UDim2.fromOffset(120, 14),
+		Parent = homeStateChip,
+	})
+
+	local playersPanel = makeInstance("Frame", {
+		BackgroundColor3 = Color3.fromRGB(20, 19, 29),
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(456, 22),
+		Size = UDim2.fromOffset(154, 104),
+		Parent = hero,
+	})
+	rounded(playersPanel, 14)
+	stroked(playersPanel, COLORS.StrokeSoft, 1)
 	makeLabel({
-		Text = "PLAYERS",
-		TextSize = 9,
+		Text = "IN SERVER",
+		Font = FONT_BOLD,
+		TextSize = 8,
 		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(184, 170),
+		Position = UDim2.fromOffset(16, 14),
 		Size = UDim2.fromOffset(120, 12),
-		Parent = content,
+		Parent = playersPanel,
 	})
 	local playerCountLabel = makeLabel({
 		Text = "",
 		RichText = true,
+		Font = FONT_HEAD,
 		TextSize = 32,
 		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(184, 186),
-		Size = UDim2.fromOffset(140, 40),
-		Parent = content,
+		Position = UDim2.fromOffset(16, 30),
+		Size = UDim2.fromOffset(130, 40),
+		Parent = playersPanel,
 	})
 	makeLabel({
-		Text = "in this server",
-		TextSize = 12,
+		Text = "live player count",
+		Font = FONT_BODY,
+		TextSize = 9,
 		TextColor3 = COLORS.Muted,
-		Position = UDim2.fromOffset(184, 232),
-		Size = UDim2.fromOffset(160, 16),
-		Parent = content,
+		Position = UDim2.fromOffset(16, 76),
+		Size = UDim2.fromOffset(124, 12),
+		Parent = playersPanel,
 	})
-	makeDivider(content, 184, 263, 224, COLORS.StrokeSoft)
 
-	local function hookHover(target: any, idleColor: any, hoverColor: any, stroke: any, strokeIdle: any, strokeHover: any)
-		target.MouseEnter:Connect(function()
-			target.BackgroundColor3 = hoverColor
-			if stroke and strokeHover then
-				stroke.Color = strokeHover
+	local function addSessionCard(page: any)
+		local sessionCard = card(page, 28, 248, 632, 112, Color3.fromRGB(28, 28, 42), Color3.fromRGB(21, 21, 32))
+		makeLabel({
+			Text = "Server Tools",
+			Font = FONT_HEAD,
+			TextSize = 16,
+			TextColor3 = COLORS.Text,
+			Position = UDim2.fromOffset(22, 22),
+			Size = UDim2.fromOffset(240, 22),
+			Parent = sessionCard,
+		})
+		makeLabel({
+			Text = "Rejoin for a clean state or hop to a fresh server.",
+			Font = FONT_BODY,
+			TextSize = 10,
+			TextColor3 = COLORS.Muted,
+			Position = UDim2.fromOffset(22, 46),
+			Size = UDim2.fromOffset(300, 14),
+			Parent = sessionCard,
+		})
+		makeLabel({
+			Text = "Region lookup uses RoValra public data.",
+			Font = FONT_BODY,
+			TextSize = 10,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(22, 62),
+			Size = UDim2.fromOffset(300, 14),
+			Parent = sessionCard,
+		})
+		local rejoinButton = accentButton({
+			Text = "Rejoin Server",
+			Font = FONT_BOLD,
+			TextSize = 11,
+			TextColor3 = COLORS.Ink,
+			BackgroundColor3 = COLORS.Accent,
+			Position = UDim2.fromOffset(336, 38),
+			Size = UDim2.fromOffset(128, 36),
+			Parent = sessionCard,
+		})
+		rejoinButton.MouseButton1Click:Connect(function()
+			pcall(rejoinServer)
+		end)
+		local hopButton = makeButton({
+			Text = "Server Hop",
+			Font = FONT_BOLD,
+			TextSize = 11,
+			TextColor3 = COLORS.Text,
+			BackgroundColor3 = COLORS.Panel,
+			Position = UDim2.fromOffset(476, 38),
+			Size = UDim2.fromOffset(134, 36),
+			Parent = sessionCard,
+		})
+		rounded(hopButton, 11)
+		local hopStroke = stroked(hopButton, COLORS.Stroke, 1)
+		hoverButton(hopButton, hopStroke, COLORS.Panel, COLORS.PanelHover, COLORS.Stroke, COLORS.Accent)
+		hopButton.MouseButton1Click:Connect(function()
+			task.spawn(function()
+				pcall(hopServer)
+			end)
+		end)
+	end
+	addSessionCard(homePage)
+
+	local mainPage = makePage("main")
+	pageHeader(mainPage, "Main Script", "Auto BlackFlash controls and interaction mode")
+
+	local autoCard = card(mainPage, 28, 86, 632, 132, Color3.fromRGB(34, 27, 45), Color3.fromRGB(21, 20, 32))
+	local autoIcon = makeInstance("Frame", {
+		BackgroundColor3 = COLORS.Accent,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(22, 26),
+		Size = UDim2.fromOffset(46, 46),
+		Parent = autoCard,
+	})
+	rounded(autoIcon, 14)
+	makeGradient(autoIcon, COLORS.AccentHover, COLORS.Violet, 45)
+	makeLabel({
+		Text = "BF",
+		Font = FONT_HEAD,
+		TextSize = 16,
+		TextColor3 = COLORS.Ink,
+		Size = UDim2.fromScale(1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 2,
+		Parent = autoIcon,
+	})
+	makeLabel({
+		Text = "Auto BlackFlash",
+		Font = FONT_HEAD,
+		TextSize = 19,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(84, 22),
+		Size = UDim2.fromOffset(300, 24),
+		Parent = autoCard,
+	})
+	makeLabel({
+		Text = "Blocks the friend's M1, then counters with your own M1.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(84, 48),
+		Size = UDim2.fromOffset(380, 14),
+		Parent = autoCard,
+	})
+	makeLabel({
+		Text = "Starts OFF every session. Toggle with the switch or your keybind.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(84, 64),
+		Size = UDim2.fromOffset(400, 14),
+		Parent = autoCard,
+	})
+	local autoStateLabel = makeLabel({
+		Text = "OFF",
+		Font = FONT_BOLD,
+		TextSize = 11,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(470, 52),
+		Size = UDim2.fromOffset(60, 16),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Parent = autoCard,
+	})
+	local autoSwitch = makeButton({
+		Text = "",
+		BackgroundColor3 = Color3.fromRGB(38, 40, 56),
+		Position = UDim2.fromOffset(546, 42),
+		Size = UDim2.fromOffset(62, 34),
+		Parent = autoCard,
+	})
+	rounded(autoSwitch, 17)
+	local autoSwitchStroke = stroked(autoSwitch, COLORS.Stroke, 1)
+	local autoSwitchGradient = makeGradient(autoSwitch, COLORS.AccentHover, COLORS.Violet, 45)
+	autoSwitchGradient.Enabled = false
+	local autoKnob = makeInstance("Frame", {
+		BackgroundColor3 = COLORS.Text,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(4, 4),
+		Size = UDim2.fromOffset(26, 26),
+		ZIndex = 2,
+		Parent = autoSwitch,
+	})
+	rounded(autoKnob, 13)
+	autoSwitch.MouseButton1Click:Connect(function()
+		setAutoEnabled(not autoEnabled)
+	end)
+
+	local keyCard = card(mainPage, 28, 232, 306, 96, Color3.fromRGB(28, 28, 42), Color3.fromRGB(21, 21, 32))
+	makeLabel({
+		Text = "Toggle Keybind",
+		Font = FONT_HEAD,
+		TextSize = 15,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(20, 16),
+		Size = UDim2.fromOffset(180, 20),
+		Parent = keyCard,
+	})
+	makeLabel({
+		Text = "Click the keycap, then press a key.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(20, 40),
+		Size = UDim2.fromOffset(190, 14),
+		Parent = keyCard,
+	})
+	makeLabel({
+		Text = "Esc cancels.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(20, 56),
+		Size = UDim2.fromOffset(160, 14),
+		Parent = keyCard,
+	})
+	local keycapButton = makeButton({
+		Text = keyLabel(ToggleKey),
+		Font = FONT_HEAD,
+		TextSize = 14,
+		TextColor3 = COLORS.Text,
+		BackgroundColor3 = Color3.fromRGB(34, 32, 48),
+		Position = UDim2.fromOffset(212, 30),
+		Size = UDim2.fromOffset(74, 36),
+		Parent = keyCard,
+	})
+	rounded(keycapButton, 10)
+	local keycapStroke = stroked(keycapButton, COLORS.Stroke, 1)
+	local keycapGradient = makeGradient(keycapButton, COLORS.AccentHover, COLORS.Violet, 45)
+	keycapGradient.Enabled = false
+	keycapButton.MouseEnter:Connect(function()
+		if keycapGradient.Enabled ~= true and keycapButton.Text ~= "..." then
+			keycapButton.BackgroundColor3 = Color3.fromRGB(42, 39, 60)
+		end
+	end)
+	keycapButton.MouseLeave:Connect(function()
+		if keycapGradient.Enabled ~= true and keycapButton.Text ~= "..." then
+			keycapButton.BackgroundColor3 = Color3.fromRGB(34, 32, 48)
+		end
+	end)
+	keycapButton.MouseButton1Click:Connect(function()
+		if keybindChanging and keybindTarget == "toggle" then
+			keybindChanging = false
+			keybindTarget = nil
+		else
+			keybindChanging = true
+			keybindTarget = "toggle"
+		end
+		refreshers.keycap()
+	end)
+
+	local modeCard = card(mainPage, 350, 232, 310, 96, Color3.fromRGB(28, 28, 42), Color3.fromRGB(21, 21, 32))
+	makeLabel({
+		Text = "Mode",
+		Font = FONT_HEAD,
+		TextSize = 15,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(20, 16),
+		Size = UDim2.fromOffset(120, 20),
+		Parent = modeCard,
+	})
+	makeLabel({
+		Text = "Camera aims your view at the target.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(20, 40),
+		Size = UDim2.fromOffset(230, 14),
+		Parent = modeCard,
+	})
+	makeLabel({
+		Text = "Silent keeps the camera still.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(20, 56),
+		Size = UDim2.fromOffset(200, 14),
+		Parent = modeCard,
+	})
+	local modeDropButton = makeButton({
+		Text = "",
+		BackgroundColor3 = Color3.fromRGB(34, 32, 48),
+		Position = UDim2.fromOffset(190, 30),
+		Size = UDim2.fromOffset(100, 36),
+		Parent = modeCard,
+	})
+	rounded(modeDropButton, 10)
+	local modeDropStroke = stroked(modeDropButton, COLORS.Stroke, 1)
+	modeDropButton.MouseEnter:Connect(function()
+		modeDropStroke.Color = COLORS.Accent
+	end)
+	modeDropButton.MouseLeave:Connect(function()
+		modeDropStroke.Color = COLORS.Stroke
+	end)
+	local modeDropLabel = makeLabel({
+		Text = "Silent",
+		Font = FONT_BOLD,
+		TextSize = 11,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(14, 10),
+		Size = UDim2.fromOffset(62, 16),
+		Parent = modeDropButton,
+	})
+	local chevron = makeLabel({
+		Text = "v",
+		Font = FONT_BOLD,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(74, 9),
+		Size = UDim2.fromOffset(16, 16),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Parent = modeDropButton,
+	})
+
+	local modeList = makeInstance("Frame", {
+		BackgroundColor3 = Color3.fromRGB(26, 25, 38),
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(490, 336),
+		Size = UDim2.fromOffset(150, 84),
+		Visible = false,
+		ZIndex = 30,
+		Parent = mainPage,
+	})
+	rounded(modeList, 12)
+	stroked(modeList, COLORS.Stroke, 1)
+
+	local function setModeListVisible(open: any)
+		modeList.Visible = open == true
+		chevron.Text = modeList.Visible and "^" or "v"
+	end
+
+	modeDropButton.MouseButton1Click:Connect(function()
+		setModeListVisible(not modeList.Visible)
+	end)
+
+	for optionIndex, value in ipairs({"Silent", "Camera"}) do
+		local optionButton = makeButton({
+			Text = value,
+			Font = FONT_BOLD,
+			TextSize = 11,
+			TextColor3 = COLORS.Muted,
+			BackgroundColor3 = Color3.fromRGB(26, 25, 38),
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(8, 8 + (optionIndex - 1) * 36),
+			Size = UDim2.fromOffset(134, 32),
+			ZIndex = 31,
+			Parent = modeList,
+		})
+		rounded(optionButton, 8)
+		local optionStroke = stroked(optionButton, COLORS.Stroke, 1)
+		optionStroke.Transparency = 1
+		local optionLabel = makeLabel({
+			Text = value,
+			Font = FONT_BOLD,
+			TextSize = 11,
+			TextColor3 = COLORS.Muted,
+			Position = UDim2.fromOffset(12, 8),
+			Size = UDim2.fromOffset(110, 16),
+			ZIndex = 32,
+			Parent = optionButton,
+		})
+		modeButtons[value] = {button = optionButton, label = optionLabel, stroke = optionStroke}
+		optionButton.MouseEnter:Connect(function()
+			if optionButton:GetAttribute("Active") ~= true then
+				optionButton.BackgroundColor3 = COLORS.PanelHover
+				optionButton.BackgroundTransparency = 0
+				optionLabel.TextColor3 = COLORS.Text
 			end
 		end)
-		target.MouseLeave:Connect(function()
-			target.BackgroundColor3 = idleColor
-			if stroke and strokeIdle then
-				stroke.Color = strokeIdle
+		optionButton.MouseLeave:Connect(function()
+			if optionButton:GetAttribute("Active") ~= true then
+				optionButton.BackgroundTransparency = 1
+				optionLabel.TextColor3 = COLORS.Muted
 			end
 		end)
-		target.MouseButton1Down:Connect(function()
-			target.BackgroundColor3 = idleColor
-		end)
-		target.MouseButton1Up:Connect(function()
-			target.BackgroundColor3 = hoverColor
+		optionButton.MouseButton1Click:Connect(function()
+			setMode(value)
+			setModeListVisible(false)
 		end)
 	end
 
-	local rejoinButton = makeButton({
-		Text = "Rejoin Server",
-		TextSize = 14,
-		TextColor3 = COLORS.Ink,
-		BackgroundColor3 = COLORS.Accent,
-		Position = UDim2.fromOffset(184, 282),
-		Size = UDim2.fromOffset(224, 38),
-		Parent = content,
+	local flowCard = card(mainPage, 28, 344, 632, 176, Color3.fromRGB(28, 28, 42), Color3.fromRGB(21, 21, 32))
+	makeLabel({
+		Text = "How It Runs",
+		Font = FONT_HEAD,
+		TextSize = 15,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(22, 16),
+		Size = UDim2.fromOffset(200, 20),
+		Parent = flowCard,
 	})
-	rounded(rejoinButton, 10)
-	local rejoinStroke = stroked(rejoinButton, Color3.fromRGB(252, 162, 176), 1)
-	hookHover(rejoinButton, COLORS.Accent, COLORS.AccentHover, rejoinStroke, Color3.fromRGB(252, 162, 176), Color3.fromRGB(255, 186, 198))
-	rejoinButton.MouseButton1Click:Connect(function()
-		pcall(rejoinServer)
+	local stepTexts = {
+		"Land a hit or stun on the middle player to arm the chain.",
+		"Block only the friend's M1 while the chain stays armed.",
+		"Release block, wait the counter delay, then land your M1.",
+	}
+	for stepIndex, text in ipairs(stepTexts) do
+		local y = 46 + (stepIndex - 1) * 40
+		local numberTile = makeInstance("Frame", {
+			BackgroundColor3 = Color3.fromRGB(36, 33, 50),
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(22, y),
+			Size = UDim2.fromOffset(26, 26),
+			Parent = flowCard,
+		})
+		rounded(numberTile, 13)
+		makeLabel({
+			Text = tostring(stepIndex),
+			Font = FONT_HEAD,
+			TextSize = 12,
+			TextColor3 = COLORS.Accent,
+			Size = UDim2.fromScale(1, 1),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			Parent = numberTile,
+		})
+		makeLabel({
+			Text = text,
+			Font = FONT_BODY,
+			TextSize = 11,
+			TextColor3 = stepIndex == 3 and COLORS.Text or COLORS.Muted,
+			Position = UDim2.fromOffset(60, y + 5),
+			Size = UDim2.fromOffset(548, 16),
+			Parent = flowCard,
+		})
+	end
+
+	local settingsPage = makePage("settings")
+	pageHeader(settingsPage, "Settings", "Interface, keybind, and session controls")
+
+	local guiKeyCard = card(settingsPage, 28, 86, 632, 112, Color3.fromRGB(34, 27, 45), Color3.fromRGB(21, 20, 32))
+	local guiKeyIcon = makeInstance("Frame", {
+		BackgroundColor3 = COLORS.Accent,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(22, 33),
+		Size = UDim2.fromOffset(46, 46),
+		Parent = guiKeyCard,
+	})
+	rounded(guiKeyIcon, 14)
+	makeGradient(guiKeyIcon, COLORS.AccentHover, COLORS.Violet, 45)
+	makeLabel({
+		Text = "UI",
+		Font = FONT_HEAD,
+		TextSize = 16,
+		TextColor3 = COLORS.Ink,
+		Size = UDim2.fromScale(1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 2,
+		Parent = guiKeyIcon,
+	})
+	makeLabel({
+		Text = "GUI Visibility Keybind",
+		Font = FONT_HEAD,
+		TextSize = 17,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(84, 22),
+		Size = UDim2.fromOffset(300, 22),
+		Parent = guiKeyCard,
+	})
+	makeLabel({
+		Text = "Click the keycap, then press a key to show or hide this window.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(84, 48),
+		Size = UDim2.fromOffset(380, 14),
+		Parent = guiKeyCard,
+	})
+	makeLabel({
+		Text = "Esc cancels while listening for a key.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(84, 64),
+		Size = UDim2.fromOffset(360, 14),
+		Parent = guiKeyCard,
+	})
+	local guiKeyButton = makeButton({
+		Text = keyLabel(GuiToggleKey),
+		Font = FONT_HEAD,
+		TextSize = 13,
+		TextColor3 = COLORS.Text,
+		BackgroundColor3 = Color3.fromRGB(34, 32, 48),
+		Position = UDim2.fromOffset(518, 38),
+		Size = UDim2.fromOffset(92, 36),
+		Parent = guiKeyCard,
+	})
+	rounded(guiKeyButton, 10)
+	local guiKeyStroke = stroked(guiKeyButton, COLORS.Stroke, 1)
+	guiKeyButton.MouseButton1Click:Connect(function()
+		if keybindChanging and keybindTarget == "gui" then
+			keybindChanging = false
+			keybindTarget = nil
+		else
+			keybindChanging = true
+			keybindTarget = "gui"
+		end
+		refreshers.keycap()
 	end)
 
-	local hopButton = makeButton({
+	local settingsSessionCard = card(settingsPage, 28, 214, 632, 124, Color3.fromRGB(28, 28, 42), Color3.fromRGB(21, 21, 32))
+	makeLabel({
+		Text = "Session Controls",
+		Font = FONT_HEAD,
+		TextSize = 16,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(22, 22),
+		Size = UDim2.fromOffset(240, 22),
+		Parent = settingsSessionCard,
+	})
+	makeLabel({
+		Text = "Rejoin the same server or hop to a new region.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(22, 46),
+		Size = UDim2.fromOffset(300, 14),
+		Parent = settingsSessionCard,
+	})
+	makeLabel({
+		Text = "Region lookup uses RoValra public data.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(22, 62),
+		Size = UDim2.fromOffset(300, 14),
+		Parent = settingsSessionCard,
+	})
+	local settingsRejoin = accentButton({
+		Text = "Rejoin Server",
+		Font = FONT_BOLD,
+		TextSize = 11,
+		TextColor3 = COLORS.Ink,
+		BackgroundColor3 = COLORS.Accent,
+		Position = UDim2.fromOffset(336, 44),
+		Size = UDim2.fromOffset(128, 36),
+		Parent = settingsSessionCard,
+	})
+	settingsRejoin.MouseButton1Click:Connect(function()
+		pcall(rejoinServer)
+	end)
+	local settingsHop = makeButton({
 		Text = "Server Hop",
-		TextSize = 14,
+		Font = FONT_BOLD,
+		TextSize = 11,
 		TextColor3 = COLORS.Text,
 		BackgroundColor3 = COLORS.Panel,
-		Position = UDim2.fromOffset(184, 330),
-		Size = UDim2.fromOffset(224, 38),
-		Parent = content,
+		Position = UDim2.fromOffset(476, 44),
+		Size = UDim2.fromOffset(134, 36),
+		Parent = settingsSessionCard,
 	})
-	rounded(hopButton, 10)
-	local hopStroke = stroked(hopButton, COLORS.Stroke, 1)
-	hookHover(hopButton, COLORS.Panel, COLORS.PanelHover, hopStroke, COLORS.Stroke, Color3.fromRGB(96, 72, 84))
-	hopButton.MouseButton1Click:Connect(function()
+	rounded(settingsHop, 11)
+	local settingsHopStroke = stroked(settingsHop, COLORS.Stroke, 1)
+	hoverButton(settingsHop, settingsHopStroke, COLORS.Panel, COLORS.PanelHover, COLORS.Stroke, COLORS.Accent)
+	settingsHop.MouseButton1Click:Connect(function()
 		task.spawn(function()
 			pcall(hopServer)
 		end)
 	end)
 
-	local statusLabel = makeLabel({
-		Text = "Ready",
-		TextSize = 12,
-		TextColor3 = COLORS.Muted,
-		Position = UDim2.fromOffset(184, 380),
-		Size = UDim2.fromOffset(360, 16),
-		Parent = content,
-	})
-	guiStatusLabel = statusLabel
-
+	local aboutCard = card(settingsPage, 28, 354, 632, 140, Color3.fromRGB(28, 28, 42), Color3.fromRGB(21, 21, 32))
 	makeLabel({
-		Text = "MODE",
-		TextSize = 9,
-		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(184, 406),
-		Size = UDim2.fromOffset(80, 12),
-		Parent = content,
+		Text = "About",
+		Font = FONT_HEAD,
+		TextSize = 16,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(22, 20),
+		Size = UDim2.fromOffset(200, 22),
+		Parent = aboutCard,
 	})
+	makeLabel({
+		Text = "SkibidiAndSigma 2.0 - Auto BlackFlash suite",
+		Font = FONT_BOLD,
+		TextSize = 11,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(22, 48),
+		Size = UDim2.fromOffset(400, 16),
+		Parent = aboutCard,
+	})
+	makeLabel({
+		Text = "Built for The Strongest Battlegrounds.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(22, 66),
+		Size = UDim2.fromOffset(400, 14),
+		Parent = aboutCard,
+	})
+	makeLabel({
+		Text = "M1 block logic inspired by Ayer @aristooey (MIT).",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(22, 82),
+		Size = UDim2.fromOffset(400, 14),
+		Parent = aboutCard,
+	})
+	local unloadButton = makeButton({
+		Text = "Unload Script",
+		Font = FONT_BOLD,
+		TextSize = 11,
+		TextColor3 = COLORS.Text,
+		BackgroundColor3 = COLORS.Panel,
+		Position = UDim2.fromOffset(476, 50),
+		Size = UDim2.fromOffset(134, 38),
+		Parent = aboutCard,
+	})
+	rounded(unloadButton, 11)
+	local unloadStroke = stroked(unloadButton, COLORS.Stroke, 1)
+	hoverButton(unloadButton, unloadStroke, COLORS.Panel, COLORS.PanelHover, COLORS.Stroke, COLORS.Accent)
+	unloadButton.MouseButton1Click:Connect(function()
+		pcall(unload)
+	end)
 
-	local function makeModeButton(value: any, x: any): any
-		local modeButton = makeButton({
-			Text = value,
-			TextSize = 11,
-			TextColor3 = COLORS.Muted,
-			BackgroundColor3 = COLORS.Panel,
-			Position = UDim2.fromOffset(x, 422),
-			Size = UDim2.fromOffset(108, 28),
-			Parent = content,
-		})
-		rounded(modeButton, 8)
-		local modeStroke = stroked(modeButton, COLORS.Stroke, 1)
-		modeButtons[value] = {button = modeButton, stroke = modeStroke}
-		modeButton.MouseButton1Click:Connect(function()
-			setMode(value)
-		end)
-		modeButton.MouseEnter:Connect(function()
-			if modeButton:GetAttribute("Active") ~= true then
-				modeButton.BackgroundColor3 = COLORS.PanelHover
-				modeStroke.Color = Color3.fromRGB(72, 62, 74)
-			end
-		end)
-		modeButton.MouseLeave:Connect(function()
-			if modeButton:GetAttribute("Active") ~= true then
-				modeButton.BackgroundColor3 = COLORS.Panel
-				modeStroke.Color = COLORS.Stroke
-			end
-		end)
-		return modeButton
-	end
-
-	makeModeButton("Silent", 184)
-	makeModeButton("Camera", 300)
+	local creditsCard = card(homePage, 28, 376, 632, 156, Color3.fromRGB(28, 28, 42), Color3.fromRGB(21, 21, 32))
+	makeLabel({
+		Text = "Credits",
+		Font = FONT_HEAD,
+		TextSize = 16,
+		TextColor3 = COLORS.Text,
+		Position = UDim2.fromOffset(22, 16),
+		Size = UDim2.fromOffset(180, 20),
+		Parent = creditsCard,
+	})
+	makeLabel({
+		Text = "Built and tested by the community",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(22, 38),
+		Size = UDim2.fromOffset(280, 14),
+		Parent = creditsCard,
+	})
 
 	local ownerUri = loadEmbeddedAsset("owner", "sigmaandskibidi_owner.jpg", AVATAR_OWNER_B64)
 	local testerUri = loadEmbeddedAsset("tester", "sigmaandskibidi_tester.jpg", AVATAR_TESTER_B64)
+	local credits = {
+		{
+			role = "OWNER",
+			name = "@amysteryman765",
+			sub = "Creator",
+			initial = "A",
+			colorA = Color3.fromRGB(252, 170, 190),
+			colorB = Color3.fromRGB(190, 110, 220),
+			image = ownerUri,
+		},
+		{
+			role = "HELPER",
+			name = "DeepSeek V4.1",
+			sub = "Script helper",
+			initial = "D",
+			colorA = Color3.fromRGB(130, 150, 245),
+			colorB = Color3.fromRGB(180, 120, 235),
+			image = nil,
+		},
+		{
+			role = "TESTER",
+			name = "@drunkborne",
+			sub = "Testing",
+			initial = "T",
+			colorA = Color3.fromRGB(245, 170, 110),
+			colorB = Color3.fromRGB(205, 95, 130),
+			image = testerUri,
+		},
+		{
+			role = "MIT",
+			name = "Ayer @aristooey",
+			sub = "M1 block logic",
+			initial = "M",
+			colorA = Color3.fromRGB(115, 205, 185),
+			colorB = Color3.fromRGB(80, 125, 210),
+			image = nil,
+		},
+	}
 
-	local function createAvatar(x: any, y: any, size: any, initial: any, imageUri: any, fillColor: any, textColor: any, strokeColor: any): any
-		local frame = makeInstance("Frame", {
-			BackgroundColor3 = fillColor,
+	for creditIndex, info in ipairs(credits) do
+		local x = 22 + (creditIndex - 1) * 150
+		local avatar = makeInstance("Frame", {
+			BackgroundColor3 = Color3.fromRGB(34, 30, 46),
 			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(x, y),
-			Size = UDim2.fromOffset(size, size),
+			Position = UDim2.fromOffset(x, 74),
+			Size = UDim2.fromOffset(40, 40),
 			ClipsDescendants = true,
-			Parent = content,
+			Parent = creditsCard,
 		})
-		rounded(frame, size / 2)
-		stroked(frame, strokeColor, 1)
-		if imageUri then
+		rounded(avatar, 20)
+		stroked(avatar, COLORS.Stroke, 1)
+		if info.image then
 			makeInstance("ImageLabel", {
 				BackgroundTransparency = 1,
 				BorderSizePixel = 0,
-				Image = imageUri,
+				Image = info.image,
 				ScaleType = Enum.ScaleType.Crop,
 				Size = UDim2.fromScale(1, 1),
 				ZIndex = 2,
-				Parent = frame,
+				Parent = avatar,
 			})
 		else
+			local fill = makeInstance("Frame", {
+				BackgroundColor3 = info.colorA,
+				BorderSizePixel = 0,
+				Size = UDim2.fromScale(1, 1),
+				ClipsDescendants = true,
+				Parent = avatar,
+			})
+			rounded(fill, 20)
+			makeGradient(fill, info.colorA, info.colorB, 45)
 			makeLabel({
-				Text = initial,
-				TextSize = math.floor(size * 0.44),
-				TextColor3 = textColor,
+				Text = info.initial,
+				Font = FONT_HEAD,
+				TextSize = 16,
+				TextColor3 = COLORS.Ink,
 				Size = UDim2.fromScale(1, 1),
 				TextXAlignment = Enum.TextXAlignment.Center,
 				TextYAlignment = Enum.TextYAlignment.Center,
 				ZIndex = 2,
-				Parent = frame,
+				Parent = fill,
 			})
 		end
-		return frame
+		makeLabel({
+			Text = info.role,
+			Font = FONT_BOLD,
+			TextSize = 8,
+			TextColor3 = COLORS.Accent,
+			Position = UDim2.fromOffset(x + 50, 72),
+			Size = UDim2.fromOffset(94, 12),
+			Parent = creditsCard,
+		})
+		makeLabel({
+			Text = info.name,
+			Font = FONT_BOLD,
+			TextSize = 10,
+			TextColor3 = COLORS.Text,
+			Position = UDim2.fromOffset(x + 50, 84),
+			Size = UDim2.fromOffset(98, 16),
+			Parent = creditsCard,
+		})
+		makeLabel({
+			Text = info.sub,
+			Font = FONT_BODY,
+			TextSize = 8,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(x + 50, 100),
+			Size = UDim2.fromOffset(94, 12),
+			Parent = creditsCard,
+		})
 	end
 
-	makeLabel({
-		Text = "CREDITS",
-		TextSize = 9,
-		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(682, 122),
-		Size = UDim2.fromOffset(100, 12),
-		Parent = content,
-	})
-	createAvatar(682, 146, 34, "A", ownerUri, Color3.fromRGB(34, 37, 50), COLORS.Text, COLORS.Stroke)
-	makeLabel({
-		Text = "OWNER",
-		TextSize = 8,
-		TextColor3 = COLORS.Accent,
-		Position = UDim2.fromOffset(726, 145),
-		Size = UDim2.fromOffset(140, 11),
-		Parent = content,
-	})
-	makeLabel({
-		Text = "@amysteryman765",
-		TextSize = 13,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(726, 157),
-		Size = UDim2.fromOffset(150, 18),
-		Parent = content,
-	})
-	createAvatar(682, 190, 34, "D", nil, Color3.fromRGB(30, 20, 27), COLORS.Accent, Color3.fromRGB(118, 66, 80))
-	makeLabel({
-		Text = "HELPER",
-		TextSize = 8,
-		TextColor3 = COLORS.Accent,
-		Position = UDim2.fromOffset(726, 189),
-		Size = UDim2.fromOffset(140, 11),
-		Parent = content,
-	})
-	makeLabel({
-		Text = "DeepSeek V4.1 Flash",
-		TextSize = 13,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(726, 201),
-		Size = UDim2.fromOffset(150, 18),
-		Parent = content,
-	})
-	makeDivider(content, 682, 234, 194, COLORS.StrokeSoft)
-	makeLabel({
-		Text = "TESTERS",
-		TextSize = 9,
-		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(682, 246),
-		Size = UDim2.fromOffset(100, 12),
-		Parent = content,
-	})
-	createAvatar(682, 265, 30, "T", testerUri, Color3.fromRGB(34, 37, 50), COLORS.Text, COLORS.Stroke)
-	makeLabel({
-		Text = "TESTER",
-		TextSize = 8,
-		TextColor3 = COLORS.Accent,
-		Position = UDim2.fromOffset(722, 264),
-		Size = UDim2.fromOffset(140, 11),
-		Parent = content,
-	})
-	makeLabel({
-		Text = "@drunkborne",
-		TextSize = 12,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(722, 276),
-		Size = UDim2.fromOffset(150, 17),
-		Parent = content,
-	})
-	makeLabel({
-		Text = "OPEN SOURCE",
-		TextSize = 9,
-		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(682, 322),
-		Size = UDim2.fromOffset(120, 12),
-		Parent = content,
-	})
-	createAvatar(682, 342, 30, "A", nil, Color3.fromRGB(22, 24, 36), COLORS.Accent, Color3.fromRGB(64, 68, 88))
-	makeLabel({
-		Text = "Ayer · @aristooey",
-		TextSize = 11,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(722, 341),
-		Size = UDim2.fromOffset(154, 15),
-		Parent = content,
-	})
-	makeLabel({
-		Text = "M1 block logic · MIT",
-		TextSize = 9,
-		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(722, 355),
-		Size = UDim2.fromOffset(154, 12),
-		Parent = content,
-	})
-
-	local hideButton = makeButton({
-		Text = "–",
-		TextSize = 16,
-		TextColor3 = COLORS.Muted,
-		BackgroundColor3 = COLORS.Base,
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(862, 14),
-		Size = UDim2.fromOffset(24, 24),
-		ZIndex = 15,
-		Parent = window,
-	})
-	rounded(hideButton, 6)
-
-	local restoreChip = makeButton({
-		Text = "S&S",
-		TextSize = 11,
-		TextColor3 = COLORS.Accent,
-		BackgroundColor3 = COLORS.Base,
-		Position = UDim2.fromOffset(20, 20),
-		Size = UDim2.fromOffset(70, 26),
-		Visible = false,
-		ZIndex = 20,
-		Parent = screenGui,
-	})
-	rounded(restoreChip, 8)
-	stroked(restoreChip, Color3.fromRGB(118, 66, 80), 1)
-
 	hideButton.MouseEnter:Connect(function()
-		hideButton.BackgroundTransparency = 0
-		hideButton.BackgroundColor3 = Color3.fromRGB(25, 28, 38)
+		hideButton.BackgroundColor3 = Color3.fromRGB(32, 30, 46)
+		hideStroke.Color = COLORS.Stroke
 		hideButton.TextColor3 = COLORS.Text
 	end)
 	hideButton.MouseLeave:Connect(function()
-		hideButton.BackgroundTransparency = 1
+		hideButton.BackgroundColor3 = COLORS.Panel
+		hideStroke.Color = COLORS.Stroke
 		hideButton.TextColor3 = COLORS.Muted
 	end)
 	hideButton.MouseButton1Click:Connect(function()
 		local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-		local originX, originY = window.AbsolutePosition.X, window.AbsolutePosition.Y
-		hideButton.BackgroundTransparency = 1
-		hideButton.TextColor3 = COLORS.Muted
+		local pos = window.AbsolutePosition
 		window.Visible = false
 		restoreChip.Position = UDim2.fromOffset(
-			math.clamp(originX + 14, 8, math.max(viewport.X - 78, 8)),
-			math.clamp(originY + 14, 8, math.max(viewport.Y - 34, 8))
+			math.clamp(pos.X + 14, 8, math.max(viewport.X - 74, 8)),
+			math.clamp(pos.Y + 14, 8, math.max(viewport.Y - 50, 8))
 		)
 		restoreChip.Visible = true
 	end)
@@ -2954,13 +3600,19 @@ local function buildGui()
 		restoreChip.Visible = false
 		window.Visible = true
 	end)
+	restoreChip.MouseEnter:Connect(function()
+		restoreChip.Size = UDim2.fromOffset(60, 36)
+	end)
+	restoreChip.MouseLeave:Connect(function()
+		restoreChip.Size = UDim2.fromOffset(56, 34)
+	end)
 
 	local dragBar = makeButton({
 		Text = "",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(156, 0),
-		Size = UDim2.fromOffset(744, 46),
-		ZIndex = 12,
+		Position = UDim2.fromOffset(192, 0),
+		Size = UDim2.fromOffset(688, 56),
+		ZIndex = 2,
 		Parent = window,
 	})
 	local dragging = false
@@ -2996,20 +3648,10 @@ local function buildGui()
 		end
 	end))
 
-	keycapButton.MouseButton1Click:Connect(function()
-		keybindChanging = not keybindChanging
-		if keybindChanging then
-			setStatus("Press any key  ·  Esc cancels", 2.5)
-		else
-			setStatus(chainReason)
-		end
-		refreshers.keycap()
-	end)
-
 	local maxPlayers = Players.MaxPlayers > 0 and Players.MaxPlayers or 15
 	local function updatePlayerCount()
 		local current = #Players:GetPlayers()
-		playerCountLabel.Text = string.format("<font color=\"rgb(242,239,246)\">%d</font><font color=\"rgb(158,164,181)\">/%d</font>", current, maxPlayers)
+		playerCountLabel.Text = string.format("<font color=\"rgb(244,241,248)\">%d</font><font color=\"rgb(108,114,134)\"> / %d</font>", current, maxPlayers)
 	end
 	updatePlayerCount()
 	table.insert(guiConnections, Players.PlayerAdded:Connect(function()
@@ -3019,34 +3661,84 @@ local function buildGui()
 		task.defer(updatePlayerCount)
 	end))
 
+	showPage = function(id: any)
+		if currentPage == id then
+			return
+		end
+		currentPage = id
+		for pageId, page in pairs(pages) do
+			local active = pageId == id
+			page.Visible = active
+			if active then
+				page.Position = UDim2.fromOffset(10, 0)
+				TweenService:Create(page, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(0, 0)}):Play()
+			end
+		end
+		for navId in pairs(navButtons) do
+			paintNav(navId, navId == id)
+		end
+		setModeListVisible(false)
+	end
+
 	refreshers.mode = function(mode: any)
 		for value, entry in pairs(modeButtons) do
 			local active = value == mode
 			entry.button:SetAttribute("Active", active)
-			if active then
-				entry.button.BackgroundColor3 = COLORS.Accent
-				entry.button.TextColor3 = COLORS.Ink
-				entry.stroke.Color = Color3.fromRGB(252, 162, 176)
-			else
-				entry.button.BackgroundColor3 = COLORS.Panel
-				entry.button.TextColor3 = COLORS.Muted
-				entry.stroke.Color = COLORS.Stroke
-			end
+			entry.button.BackgroundTransparency = active and 0 or 1
+			entry.button.BackgroundColor3 = active and COLORS.Accent or COLORS.PanelHover
+			entry.label.TextColor3 = active and COLORS.Ink or COLORS.Muted
+			entry.stroke.Transparency = active and 0 or 1
+			entry.stroke.Color = COLORS.AccentSoft
 		end
+		modeDropLabel.Text = mode
 	end
 	guiCallbacks.refreshMode = refreshers.mode
 
 	refreshers.keycap = function()
 		local active = autoEnabled == true
-		keycapButton.BackgroundColor3 = active and COLORS.Accent or Color3.fromRGB(26, 29, 40)
-		keycapButton.TextColor3 = active and COLORS.Ink or (keybindChanging and COLORS.Accent or COLORS.Text)
-		keycapStroke.Color = active and Color3.fromRGB(252, 162, 176) or Color3.fromRGB(52, 56, 72)
-		keycapButton.Text = keybindChanging and "..." or keyLabel(ToggleKey)
-		toggleLabel.TextColor3 = active and COLORS.Accent or COLORS.Muted
+		local capturingToggle = keybindChanging and keybindTarget == "toggle"
+		local capturingGui = keybindChanging and keybindTarget == "gui"
+		if capturingToggle then
+			keycapButton.Text = "..."
+			keycapButton.TextColor3 = COLORS.Accent
+			keycapButton.BackgroundColor3 = Color3.fromRGB(34, 32, 48)
+			keycapGradient.Enabled = false
+			keycapStroke.Color = COLORS.Accent
+		else
+			keycapButton.Text = keyLabel(ToggleKey)
+			keycapButton.TextColor3 = active and COLORS.Ink or COLORS.Text
+			keycapButton.BackgroundColor3 = active and COLORS.Accent or Color3.fromRGB(34, 32, 48)
+			keycapGradient.Enabled = active
+			keycapStroke.Color = active and COLORS.AccentSoft or COLORS.Stroke
+		end
+		if capturingGui then
+			guiKeyButton.Text = "..."
+			guiKeyButton.TextColor3 = COLORS.Accent
+			guiKeyButton.BackgroundColor3 = Color3.fromRGB(34, 32, 48)
+			guiKeyStroke.Color = COLORS.Accent
+		else
+			guiKeyButton.Text = keyLabel(GuiToggleKey)
+			guiKeyButton.TextColor3 = COLORS.Text
+			guiKeyButton.BackgroundColor3 = Color3.fromRGB(34, 32, 48)
+			guiKeyStroke.Color = COLORS.Stroke
+		end
 	end
 	guiCallbacks.refreshKeycap = refreshers.keycap
 
 	refreshers.enabled = function(enabled: any)
+		local on = enabled == true
+		autoSwitchGradient.Enabled = on
+		autoSwitch.BackgroundColor3 = on and COLORS.Accent or Color3.fromRGB(38, 40, 56)
+		autoSwitchStroke.Color = on and COLORS.AccentSoft or COLORS.Stroke
+		local knobX = on and 32 or 4
+		TweenService:Create(autoKnob, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(knobX, 4)}):Play()
+		autoStateLabel.Text = on and "ON" or "OFF"
+		autoStateLabel.TextColor3 = on and COLORS.Accent or COLORS.Muted
+		homeStateLabel.Text = on and "Auto BlackFlash: ON" or "Auto BlackFlash: OFF"
+		homeStateLabel.TextColor3 = on and COLORS.Text or COLORS.Muted
+		homeStateDot.BackgroundColor3 = on and COLORS.Accent or COLORS.Dim
+		homeStateStroke.Color = on and Color3.fromRGB(120, 70, 92) or COLORS.Stroke
+		statusDot.BackgroundColor3 = chainArmed and COLORS.Accent or (on and COLORS.Success or COLORS.Dim)
 		refreshers.keycap()
 		if guiStatusLabel and guiStatusLabel.Parent then
 			guiStatusLabel.TextColor3 = chainArmed and COLORS.Accent or COLORS.Muted
@@ -3059,6 +3751,13 @@ local function buildGui()
 		if guiStatusLabel and guiStatusLabel.Parent then
 			guiStatusLabel.TextColor3 = armed and COLORS.Accent or COLORS.Muted
 		end
+		statusDot.BackgroundColor3 = armed and COLORS.Accent or (autoEnabled and COLORS.Success or COLORS.Dim)
+	end
+
+	guiCallbacks.toggleGui = function()
+		restoreChip.Visible = false
+		window.Visible = not window.Visible
+		setModeListVisible(false)
 	end
 
 	guiCallbacks.destroy = function()
@@ -3080,8 +3779,10 @@ local function buildGui()
 		end)
 	end
 
+	showPage("home")
 	refreshers.mode(CONFIG.Mode)
 	refreshers.enabled(autoEnabled)
+	refreshers.keycap()
 	refreshStatus()
 end
 
