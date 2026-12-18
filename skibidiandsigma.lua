@@ -115,6 +115,18 @@ local CONFIG = {
 	CounterReactDebounce = 0.05,
 	CounterM1Flight = 0.16,
 	GuyStunDuration = 1.15,
+	AutoBlock = {
+		Range = 16,
+		NoticeRange = 26,
+		Vertical = 9,
+		MaxTurnRate = 7.2,
+		TurnResponse = 10,
+		TurnAccel = 16,
+		UrgentBoost = 1.22,
+		LeadMin = 0.05,
+		LeadMax = 0.16,
+		Hold = 0.16,
+	},
 	Reach = {
 		forward = 6.0,
 		side = 2.25,
@@ -150,6 +162,19 @@ local function isAcceptableKey(key: any)
 	return true
 end
 
+local function isAutoBlockKey(key: any)
+	if typeof(key) ~= "EnumItem" then
+		return false
+	end
+	if key.EnumType == Enum.KeyCode then
+		return key ~= Enum.KeyCode.F and key ~= Enum.KeyCode.Escape and key ~= Enum.KeyCode.Unknown and not isShiftKey(key)
+	end
+	if key.EnumType == Enum.UserInputType then
+		return key == Enum.UserInputType.MouseButton2 or key == Enum.UserInputType.MouseButton3
+	end
+	return false
+end
+
 local savedKey = getgenv().sigmaandskibidi_keybind
 if typeof(savedKey) ~= "EnumItem" or savedKey.EnumType ~= Enum.KeyCode or not isAcceptableKey(savedKey) then
 	savedKey = Enum.KeyCode.E
@@ -165,6 +190,13 @@ if typeof(savedGuiKey) ~= "EnumItem" or savedGuiKey.EnumType ~= Enum.KeyCode the
 	getgenv().sigmaandskibidi_gui_keybind = savedGuiKey
 end
 local GuiToggleKey = savedGuiKey
+local savedAutoKey = getgenv().sigmaandskibidi_autoblock_keybind
+if not isAutoBlockKey(savedAutoKey) then
+	savedAutoKey = Enum.KeyCode.B
+	getgenv().sigmaandskibidi_autoblock_keybind = savedAutoKey
+end
+local AutoBlockKey = savedAutoKey
+local autoBlockEnabled = false
 local keybindTarget: any = nil
 
 local function keyLabel(key: any)
@@ -172,7 +204,13 @@ local function keyLabel(key: any)
 		return "E"
 	end
 	local name = tostring(key.Name or key)
-	if name == "RightControl" then
+	if name == "MouseButton1" then
+		return "LMB"
+	elseif name == "MouseButton2" then
+		return "RMB"
+	elseif name == "MouseButton3" then
+		return "MMB"
+	elseif name == "RightControl" then
 		return "R-CTRL"
 	elseif name == "LeftControl" then
 		return "L-CTRL"
@@ -628,7 +666,10 @@ local function connectThreat(signal: any, callback: any)
 end
 
 local function isDashAttribute(name: any)
-	return name == FORWARD_DASH_ATTRIBUTE
+	if name == FORWARD_DASH_ATTRIBUTE then
+		return true
+	end
+	return string.find(string.lower(tostring(name)), "dash", 1, true) ~= nil
 end
 
 local function insideBox(frame: any, position: any, box: any)
@@ -735,6 +776,9 @@ local function openDecision(character: any, move: any, track: any)
 		track = track,
 		expires = now + math.max(windup - pingMilliseconds() / 1000 - REACH.openPadding, 0),
 	}
+	if threatHandlers and threatHandlers.onThreatStart then
+		threatHandlers.onThreatStart(character, move, threat.hitAt, threat.endsAt, track)
+	end
 	if not resolve(threat) then
 		table.insert(pendingThreats, threat)
 	end
@@ -836,10 +880,11 @@ end
 local BLOCK_KEY = Enum.KeyCode.F
 local block = {}
 local pressed = false
-local releaseAt = 0
 local pressAt = 0
 local graceUntil = 0
 local holdGeneration = 0
+local GUARD_SOURCE = "guard"
+local sources: any = {}
 local PRESS_GRACE = 0.16
 local RETRY_INTERVAL = 0.06
 local MIN_HOLD = 0.14
@@ -903,7 +948,26 @@ local function sendRelease()
 	end
 end
 
-function block.hold(seconds: any)
+local function refreshSources(now: any)
+	local active = false
+	for source, expiresAt in pairs(sources) do
+		if expiresAt <= now then
+			sources[source] = nil
+		else
+			active = true
+		end
+	end
+	return active
+end
+
+local function dropHold()
+	pressed = false
+	pressAt = 0
+	graceUntil = 0
+	sendRelease()
+end
+
+function block.hold(seconds: any, source: any)
 	local character = LocalPlayer.Character
 	local remote = communicate()
 	if not remote or not character then
@@ -911,7 +975,8 @@ function block.hold(seconds: any)
 	end
 	local now = os.clock()
 	local span = math.max(tonumber(seconds) or 0, MIN_HOLD)
-	releaseAt = math.max(releaseAt, now + span)
+	local key = source or "main"
+	sources[key] = math.max(sources[key] or 0, now + span)
 	if pressed then
 		return true
 	end
@@ -930,15 +995,36 @@ function block.hold(seconds: any)
 	return true
 end
 
-function block.release()
-	if not pressed then
+function block.guard(seconds: any)
+	return block.hold(seconds, GUARD_SOURCE)
+end
+
+function block.release(source: any)
+	if source then
+		sources[source] = nil
+		if refreshSources(os.clock()) then
+			return
+		end
+		if pressed then
+			dropHold()
+		end
 		return
 	end
-	pressed = false
-	pressAt = 0
-	graceUntil = 0
-	releaseAt = 0
-	sendRelease()
+	for key in pairs(sources) do
+		if key ~= GUARD_SOURCE then
+			sources[key] = nil
+		end
+	end
+	if refreshSources(os.clock()) then
+		return
+	end
+	if pressed then
+		dropHold()
+	end
+end
+
+function block.dropGuard()
+	block.release(GUARD_SOURCE)
 end
 
 function block.cancel()
@@ -954,8 +1040,8 @@ local blockConnection = RunService.Heartbeat:Connect(function()
 		return
 	end
 	local now = os.clock()
-	if now >= releaseAt then
-		block.release()
+	if not refreshSources(now) then
+		dropHold()
 		return
 	end
 	local character = LocalPlayer.Character
@@ -967,7 +1053,6 @@ local blockConnection = RunService.Heartbeat:Connect(function()
 		pressed = false
 		pressAt = 0
 		graceUntil = 0
-		releaseAt = 0
 		return
 	end
 	if character:GetAttribute("Blocking") then
@@ -989,8 +1074,9 @@ end)
 
 function block.stop()
 	blockConnection:Disconnect()
+	table.clear(sources)
 	if pressed then
-		block.release()
+		dropHold()
 	end
 end
 
@@ -1335,6 +1421,10 @@ function rotation.track(character: any, seconds: any)
 	rotation.refreshBinding()
 end
 
+function rotation.isActive()
+	return rotateMode == "Camera" and activeTarget(os.clock()) ~= nil
+end
+
 function rotation.setMode(mode: any)
 	rotateMode = mode == "Camera" and "Camera" or "Silent"
 	rotation.clear()
@@ -1393,6 +1483,7 @@ local guiCallbacks: any = {
 	refreshMode = function(mode: any) end,
 	refreshKeycap = function() end,
 	refreshHud = function(text: any) end,
+	refreshAutoBlock = function(enabled: any) end,
 	destroy = function() end,
 	toggleGui = function() end,
 }
@@ -1892,6 +1983,236 @@ end
 local keybindConnection: any = nil
 local playerCharacterConnection: any = nil
 local api: any = nil
+local autoBlock: any = {enabled = false, bound = false, threats = {}, lockedHumanoid = nil, lockedAutoRotate = nil, steerTarget = nil, turnRate = 0}
+local setAutoBlockEnabled: any = function(_value: any) end
+
+do
+	local AUTO_BLOCK_BINDING = "SigmaAndSkibidiAutoBlock"
+	local AUTO_BLOCK_PRIORITY = Enum.RenderPriority.Camera.Value - 3
+
+	local function autoBlockYaw(direction: any)
+		return math.atan2(-direction.X, -direction.Z)
+	end
+
+	local function autoBlockVector(yaw: any)
+		return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+	end
+
+	local function autoBlockReleaseSteer()
+		local locked = autoBlock.lockedHumanoid
+		if locked then
+			local saved = autoBlock.lockedAutoRotate
+			pcall(function()
+				locked.AutoRotate = saved
+			end)
+			autoBlock.lockedHumanoid = nil
+			autoBlock.lockedAutoRotate = nil
+		end
+		autoBlock.turnRate = 0
+		autoBlock.steerTarget = nil
+	end
+
+	local function onThreatStart(character: any, _move: any, hitAt: any, endsAt: any, _track: any)
+		if not character then
+			return
+		end
+		local now = os.clock()
+		local untilAt = math.max(tonumber(endsAt) or now, tonumber(hitAt) or now, now + 0.3) + 0.12
+		autoBlock.threats[character] = math.max(autoBlock.threats[character] or 0, untilAt)
+	end
+
+	local function autoBlockPick(now: any): (any, any, any)
+		local character = LocalPlayer.Character
+		local mine = rootOf(character)
+		if not mine then
+			return nil, nil, false
+		end
+		local cfg = CONFIG.AutoBlock
+		local dashWindow = moveData.dashAssist and moveData.dashAssist.window or 0.6
+		local pingLead = pingMilliseconds() / 1000
+		local bestChar: any = nil
+		local bestDir: any = nil
+		local bestScore = math.huge
+		local bestUrgent = false
+		for _, other in ipairs(collectCharacters()) do
+			if other ~= character and isAlive(other) then
+				local root = rootOf(other)
+				if root then
+					local offset = flat(root.Position - mine.Position)
+					local distance = offset.Magnitude
+					local vertical = math.abs(root.Position.Y - mine.Position.Y)
+					if distance <= cfg.NoticeRange and vertical <= cfg.Vertical then
+						local threatAt = autoBlock.threats[other]
+						local threatActive = threatAt ~= nil and threatAt > now
+						local dashedAt = dashAt[other]
+						local dashActive = dashedAt ~= nil and now - dashedAt <= dashWindow
+						local decision = decisions[other]
+						local decisionActive = decision ~= nil and now - decision.t <= 0.35 and decision.inside == true
+						local velocity = estimateMotion(other, now)
+						velocity = fasterOf(velocity, flat(root.AssemblyLinearVelocity))
+						local lead = math.clamp(pingLead * 0.5 + distance * 0.006, cfg.LeadMin, cfg.LeadMax)
+						local predicted = root.Position + velocity * lead
+						local toTarget = flat(predicted - mine.Position)
+						if toTarget.Magnitude < 0.05 then
+							toTarget = distance >= 0.05 and offset or flat(root.CFrame.LookVector)
+						end
+						local theirLook = flat(root.CFrame.LookVector)
+						local facingMe = 0
+						if theirLook.Magnitude > 0.05 and distance > 0.05 then
+							facingMe = -offset.Unit:Dot(theirLook.Unit)
+						end
+						local approaching = 0
+						if distance > 0.05 and velocity.Magnitude > 0.05 then
+							approaching = velocity.Unit:Dot(-offset.Unit)
+						end
+						local urgent = threatActive or decisionActive or dashActive or (distance <= 6.5 and facingMe >= 0.35)
+						local qualify = distance <= cfg.Range or urgent or (facingMe >= 0.3) or (approaching >= 0.45)
+						if qualify then
+							local score = distance
+							if threatActive then
+								score = score - 120
+							end
+							if decisionActive then
+								score = score - 100
+							end
+							if dashActive then
+								score = score - 35
+							end
+							if distance > cfg.Range then
+								score = score + 50
+							end
+							score = score - facingMe * 5 - approaching * 2
+							if other == autoBlock.steerTarget then
+								score = score - 3
+							end
+							if score < bestScore then
+								bestScore = score
+								bestChar = other
+								bestDir = toTarget
+								bestUrgent = urgent
+							end
+						end
+					end
+				end
+			end
+		end
+		return bestChar, bestDir, bestUrgent
+	end
+
+	local function autoBlockStep(deltaTime: any)
+		if unloaded or not autoBlock.enabled then
+			return
+		end
+		local now = os.clock()
+		for other, untilAt in pairs(autoBlock.threats) do
+			if untilAt <= now or not isAlive(other) then
+				autoBlock.threats[other] = nil
+			end
+		end
+		local character = LocalPlayer.Character
+		local mine = rootOf(character)
+		local humanoid = humanoidOf(character)
+		if not mine or not humanoid or humanoid.Health <= 0 then
+			autoBlockReleaseSteer()
+			block.dropGuard()
+			return
+		end
+		if rotation.isActive() then
+			autoBlockReleaseSteer()
+			return
+		end
+		local target, direction, urgent = autoBlockPick(now)
+		if not target or not direction or direction.Magnitude < 0.05 then
+			autoBlockReleaseSteer()
+			block.dropGuard()
+			return
+		end
+		if autoBlock.lockedHumanoid ~= humanoid then
+			autoBlockReleaseSteer()
+			autoBlock.lockedHumanoid = humanoid
+			autoBlock.lockedAutoRotate = humanoid.AutoRotate
+		end
+		autoBlock.steerTarget = target
+		local cfg = CONFIG.AutoBlock
+		local dt = math.clamp(tonumber(deltaTime) or 0.016, 0.001, 0.05)
+		local currentYaw = autoBlockYaw(mine.CFrame.LookVector)
+		local wantedYaw = autoBlockYaw(direction)
+		local diff = wrapAngle(wantedYaw - currentYaw)
+		local boost = urgent and cfg.UrgentBoost or 1
+		local maxRate = cfg.MaxTurnRate * boost
+		local desiredRate = math.clamp(diff * cfg.TurnResponse, -maxRate, maxRate)
+		local maxChange = cfg.TurnAccel * boost * dt
+		local rate = autoBlock.turnRate
+		if rate < desiredRate then
+			rate = math.min(rate + maxChange, desiredRate)
+		elseif rate > desiredRate then
+			rate = math.max(rate - maxChange, desiredRate)
+		end
+		local yawStep = rate * dt
+		if math.abs(yawStep) > math.abs(diff) then
+			yawStep = diff
+			rate = diff / dt
+		end
+		autoBlock.turnRate = rate
+		local newYaw = currentYaw + yawStep
+		humanoid.AutoRotate = false
+		mine.CFrame = CFrame.lookAt(mine.Position, mine.Position + autoBlockVector(newYaw))
+		pcall(function()
+			mine.AssemblyAngularVelocity = Vector3.zero
+		end)
+		block.guard(cfg.Hold)
+	end
+
+	setAutoBlockEnabled = function(value: any)
+		value = value and true or false
+		if autoBlock.enabled == value then
+			return
+		end
+		autoBlock.enabled = value
+		autoBlockEnabled = value
+		if value then
+			if not autoBlock.bound then
+				autoBlock.bound = pcall(function()
+					RunService:BindToRenderStep(AUTO_BLOCK_BINDING, AUTO_BLOCK_PRIORITY, autoBlockStep)
+				end)
+			end
+			getgenv().sigmaandskibidi_autoblock = true
+		else
+			if autoBlock.bound then
+				pcall(function()
+					RunService:UnbindFromRenderStep(AUTO_BLOCK_BINDING)
+				end)
+				autoBlock.bound = false
+			end
+			autoBlockReleaseSteer()
+			table.clear(autoBlock.threats)
+			block.dropGuard()
+			getgenv().sigmaandskibidi_autoblock = false
+		end
+		pcall(function()
+			guiCallbacks.refreshAutoBlock(autoBlock.enabled)
+		end)
+	end
+
+	autoBlock.onThreatStart = onThreatStart
+	autoBlock.setEnabled = function(value: any)
+		setAutoBlockEnabled(value)
+	end
+	autoBlock.isEnabled = function()
+		return autoBlock.enabled
+	end
+	autoBlock.shutdown = function()
+		if autoBlock.bound then
+			pcall(function()
+				RunService:UnbindFromRenderStep(AUTO_BLOCK_BINDING)
+			end)
+			autoBlock.bound = false
+		end
+		autoBlock.enabled = false
+		autoBlockReleaseSteer()
+		table.clear(autoBlock.threats)
+	end
+end
 
 local function unload()
 	if unloaded then
@@ -1907,6 +2228,8 @@ local function unload()
 	table.clear(pendingGuyHit)
 	table.clear(lastHealth)
 	counterToken = counterToken + 1
+	autoBlockEnabled = false
+	autoBlock.shutdown()
 	pcall(threats.stop)
 	pcall(block.stop)
 	pcall(rotation.stop)
@@ -1928,16 +2251,39 @@ local function unload()
 	end
 	getgenv().sigmaandskibidi = nil
 	getgenv().sigmaandskibidi_enabled = false
+	getgenv().sigmaandskibidi_autoblock = false
+end
+
+do
+	local candidates = {Enum.KeyCode.B, Enum.KeyCode.G, Enum.KeyCode.H, Enum.KeyCode.J}
+	if AutoBlockKey == ToggleKey or AutoBlockKey == GuiToggleKey then
+		local replacement: any = nil
+		for _, candidate in ipairs(candidates) do
+			if candidate ~= ToggleKey and candidate ~= GuiToggleKey then
+				replacement = candidate
+				break
+			end
+		end
+		if replacement then
+			AutoBlockKey = replacement
+			getgenv().sigmaandskibidi_autoblock_keybind = replacement
+		end
+	end
 end
 
 keybindConnection = UserInputService.InputBegan:Connect(function(input: any, processed: any)
 	if not input or unloaded then
 		return
 	end
-	if input.UserInputType ~= Enum.UserInputType.Keyboard then
+	local key: any = nil
+	if input.UserInputType == Enum.UserInputType.Keyboard then
+		key = input.KeyCode
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.MouseButton3 then
+		key = input.UserInputType
+	end
+	if not key then
 		return
 	end
-	local key = input.KeyCode
 	if keybindChanging then
 		if key == Enum.KeyCode.Escape then
 			keybindChanging = false
@@ -1947,15 +2293,38 @@ keybindConnection = UserInputService.InputBegan:Connect(function(input: any, pro
 			end)
 			return
 		end
-		if not isAcceptableKey(key) then
-			return
-		end
-		if keybindTarget == "gui" then
-			GuiToggleKey = key
-			getgenv().sigmaandskibidi_gui_keybind = key
+		if keybindTarget == "autoblock" then
+			if not isAutoBlockKey(key) then
+				return
+			end
+			if key == ToggleKey or key == GuiToggleKey then
+				return
+			end
+			AutoBlockKey = key
+			getgenv().sigmaandskibidi_autoblock_keybind = key
 		else
-			ToggleKey = key
-			getgenv().sigmaandskibidi_keybind = key
+			if typeof(key) ~= "EnumItem" or key.EnumType ~= Enum.KeyCode then
+				return
+			end
+			if not isAcceptableKey(key) then
+				return
+			end
+			if key == AutoBlockKey then
+				return
+			end
+			if keybindTarget == "gui" then
+				if key == ToggleKey then
+					return
+				end
+				GuiToggleKey = key
+				getgenv().sigmaandskibidi_gui_keybind = key
+			else
+				if key == GuiToggleKey then
+					return
+				end
+				ToggleKey = key
+				getgenv().sigmaandskibidi_keybind = key
+			end
 		end
 		keybindChanging = false
 		keybindTarget = nil
@@ -1964,21 +2333,31 @@ keybindConnection = UserInputService.InputBegan:Connect(function(input: any, pro
 		end)
 		return
 	end
-	if processed then
+	if input.UserInputType == Enum.UserInputType.Keyboard then
+		if processed then
+			return
+		end
+		if key == AutoBlockKey then
+			setAutoBlockEnabled(not autoBlockEnabled)
+		elseif key == ToggleKey then
+			setAutoEnabled(not autoEnabled)
+		elseif key == GuiToggleKey then
+			pcall(function()
+				guiCallbacks.toggleGui()
+			end)
+		end
 		return
 	end
-	if key == ToggleKey then
-		setAutoEnabled(not autoEnabled)
-	elseif key == GuiToggleKey then
-		pcall(function()
-			guiCallbacks.toggleGui()
-		end)
+	if key == AutoBlockKey then
+		setAutoBlockEnabled(not autoBlockEnabled)
 	end
 end)
 
 getgenv().sigmaandskibidi_enabled = false
 getgenv().sigmaandskibidi_keybind = ToggleKey
 getgenv().sigmaandskibidi_gui_keybind = GuiToggleKey
+getgenv().sigmaandskibidi_autoblock_keybind = AutoBlockKey
+getgenv().sigmaandskibidi_autoblock = false
 
 rotation.setMode(CONFIG.Mode)
 
@@ -1988,7 +2367,7 @@ playerCharacterConnection = LocalPlayer.CharacterAdded:Connect(function(characte
 	breakChain("respawned")
 end)
 
-threats.start({onThreat = onThreatHandler})
+threats.start({onThreat = onThreatHandler, onThreatStart = autoBlock.onThreatStart})
 
 task.spawn(function()
 	while not unloaded do
@@ -2006,8 +2385,12 @@ api = {
 	config = CONFIG,
 	setEnabled = setAutoEnabled,
 	setMode = setMode,
+	setAutoBlock = setAutoBlockEnabled,
 	isEnabled = function()
 		return autoEnabled
+	end,
+	isAutoBlockEnabled = function()
+		return autoBlock.enabled
 	end,
 	isArmed = function()
 		return chainArmed
@@ -2419,20 +2802,21 @@ local function hopServer()
 end
 
 local function buildGui()
-	local refreshers: any = {
+	local W: any = {}
+	W.refreshers = {
 		keycap = function() end,
 		mode = function(mode: any) end,
 		enabled = function(enabled: any) end,
 	}
-	local modeButtons: any = {}
-	local navButtons: any = {}
-	local pages: any = {}
-	local currentPage: any = nil
-	local showPage: any = function(id: any) end
-	local guiConnections: any = {}
-	local guiExternalConnections: any = {}
-	local hudEnabled = getgenv().sigmaandskibidi_hud ~= false
-	local setHudEnabled: any = function(enabled: any) end
+	W.modeButtons = {}
+	W.navButtons = {}
+	W.pages = {}
+	W.currentPage = nil
+	W.showPage = function(id: any) end
+	W.guiConnections = {}
+	W.guiExternalConnections = {}
+	W.hudEnabled = getgenv().sigmaandskibidi_hud ~= false
+	W.setHudEnabled = function(enabled: any) end
 
 	local function playTween(object: any, duration: any, goal: any, _style: any, _direction: any): any
 		local info = TweenInfo.new(duration or 0.24, Enum.EasingStyle.Cubic, Enum.EasingDirection.InOut)
@@ -2539,7 +2923,7 @@ local function buildGui()
 		return
 	end
 
-	local screenGui = makeInstance("ScreenGui", {
+	W.screenGui = makeInstance("ScreenGui", {
 		Name = "SigmaAndSkibidiGui",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
@@ -2548,7 +2932,7 @@ local function buildGui()
 		Parent = PlayerGui,
 	})
 
-	local window = makeInstance("Frame", {
+	W.window = makeInstance("Frame", {
 		Name = "Window",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -2557,19 +2941,21 @@ local function buildGui()
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		ZIndex = 1,
-		Parent = screenGui,
+		Parent = W.screenGui,
 	})
-	rounded(window, 10)
-	stroked(window, COLORS.Stroke, 1)
+	rounded(W.window, 10)
+	stroked(W.window, COLORS.Stroke, 1)
 
-	local titleBar = makeInstance("Frame", {
+	W.titleKeyLabel = nil
+	do
+	W.titleBar = makeInstance("Frame", {
 		Name = "TitleBar",
 		BackgroundColor3 = COLORS.Surface,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(0, 0),
 		Size = UDim2.fromOffset(920, 52),
 		ZIndex = 4,
-		Parent = window,
+		Parent = W.window,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -2577,20 +2963,20 @@ local function buildGui()
 		Position = UDim2.fromOffset(0, 51),
 		Size = UDim2.fromOffset(920, 1),
 		ZIndex = 5,
-		Parent = titleBar,
+		Parent = W.titleBar,
 	})
 
-	local emblem = makeInstance("Frame", {
+	W.emblem = makeInstance("Frame", {
 		Name = "Emblem",
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(16, 10),
 		Size = UDim2.fromOffset(32, 32),
 		ZIndex = 7,
-		Parent = titleBar,
+		Parent = W.titleBar,
 	})
-	rounded(emblem, 7)
-	stroked(emblem, COLORS.AccentHover, 1)
+	rounded(W.emblem, 7)
+	stroked(W.emblem, COLORS.AccentHover, 1)
 	makeLabel({
 		Text = "S",
 		Font = FONT_HEAD,
@@ -2600,7 +2986,7 @@ local function buildGui()
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 8,
-		Parent = emblem,
+		Parent = W.emblem,
 	})
 	makeLabel({
 		Text = "SKIBIDI<font color=\"#ff4453\">ANDSIGMA</font>",
@@ -2611,7 +2997,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(58, 6),
 		Size = UDim2.fromOffset(260, 24),
 		ZIndex = 7,
-		Parent = titleBar,
+		Parent = W.titleBar,
 	})
 	makeLabel({
 		Text = "BUILD 2.1",
@@ -2621,29 +3007,29 @@ local function buildGui()
 		Position = UDim2.fromOffset(59, 29),
 		Size = UDim2.fromOffset(120, 11),
 		ZIndex = 7,
-		Parent = titleBar,
+		Parent = W.titleBar,
 	})
 
-	local dragBar = makeButton({
+	W.dragBar = makeButton({
 		Text = "",
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(252, 0),
 		Size = UDim2.fromOffset(390, 52),
 		ZIndex = 9,
-		Parent = titleBar,
+		Parent = W.titleBar,
 	})
 
-	local titleChip = makeInstance("Frame", {
+	W.titleChip = makeInstance("Frame", {
 		Name = "KeyChip",
 		BackgroundColor3 = COLORS.SurfaceHi,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(654, 13),
 		Size = UDim2.fromOffset(124, 26),
 		ZIndex = 10,
-		Parent = titleBar,
+		Parent = W.titleBar,
 	})
-	rounded(titleChip, 6)
-	stroked(titleChip, COLORS.Stroke, 1)
+	rounded(W.titleChip, 6)
+	stroked(W.titleChip, COLORS.Stroke, 1)
 	makeLabel({
 		Text = "TOGGLE",
 		Font = FONT_BOLD,
@@ -2652,19 +3038,19 @@ local function buildGui()
 		Position = UDim2.fromOffset(10, 7),
 		Size = UDim2.fromOffset(54, 11),
 		ZIndex = 11,
-		Parent = titleChip,
+		Parent = W.titleChip,
 	})
-	local titleKeyBadge = makeInstance("Frame", {
+	W.titleKeyBadge = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.BaseDeep,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(70, 4),
 		Size = UDim2.fromOffset(48, 18),
 		ZIndex = 11,
-		Parent = titleChip,
+		Parent = W.titleChip,
 	})
-	rounded(titleKeyBadge, 4)
-	stroked(titleKeyBadge, COLORS.StrokeSoft, 1)
-	local titleKeyLabel = makeLabel({
+	rounded(W.titleKeyBadge, 4)
+	stroked(W.titleKeyBadge, COLORS.StrokeSoft, 1)
+	W.titleKeyLabel = makeLabel({
 		Text = keyLabel(ToggleKey),
 		Font = FONT_HEAD,
 		TextSize = 12,
@@ -2673,10 +3059,11 @@ local function buildGui()
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 12,
-		Parent = titleKeyBadge,
+		Parent = W.titleKeyBadge,
 	})
+	end
 
-	local hideButton = makeButton({
+	W.hideButton = makeButton({
 		Text = "HIDE GUI",
 		Font = FONT_BOLD,
 		TextSize = 10,
@@ -2685,13 +3072,13 @@ local function buildGui()
 		Position = UDim2.fromOffset(800, 12),
 		Size = UDim2.fromOffset(104, 28),
 		ZIndex = 10,
-		Parent = titleBar,
+		Parent = W.titleBar,
 	})
-	rounded(hideButton, 6)
-	local hideStroke = stroked(hideButton, COLORS.Stroke, 1)
-	attachPress(hideButton)
+	rounded(W.hideButton, 6)
+	W.hideStroke = stroked(W.hideButton, COLORS.Stroke, 1)
+	attachPress(W.hideButton)
 
-	local sidebar = makeInstance("Frame", {
+	W.sidebar = makeInstance("Frame", {
 		Name = "Sidebar",
 		BackgroundColor3 = COLORS.Sidebar,
 		BorderSizePixel = 0,
@@ -2699,7 +3086,7 @@ local function buildGui()
 		Size = UDim2.fromOffset(232, 548),
 		ClipsDescendants = true,
 		ZIndex = 4,
-		Parent = window,
+		Parent = W.window,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -2707,7 +3094,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(231, 0),
 		Size = UDim2.fromOffset(1, 548),
 		ZIndex = 5,
-		Parent = sidebar,
+		Parent = W.sidebar,
 	})
 	makeLabel({
 		Text = "NAVIGATION",
@@ -2717,22 +3104,22 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 20),
 		Size = UDim2.fromOffset(120, 11),
 		ZIndex = 6,
-		Parent = sidebar,
+		Parent = W.sidebar,
 	})
 
-	local navIndicator = makeInstance("Frame", {
+	W.navIndicator = makeInstance("Frame", {
 		Name = "NavIndicator",
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(14, 54),
 		Size = UDim2.fromOffset(3, 28),
 		ZIndex = 6,
-		Parent = sidebar,
+		Parent = W.sidebar,
 	})
-	rounded(navIndicator, 1)
+	rounded(W.navIndicator, 1)
 
 	local function paintNav(id: any, active: any)
-		local entry = navButtons[id]
+		local entry = W.navButtons[id]
 		if not entry then
 			return
 		end
@@ -2753,7 +3140,7 @@ local function buildGui()
 			Position = UDim2.fromOffset(14, y),
 			Size = UDim2.fromOffset(204, 52),
 			ZIndex = 3,
-			Parent = sidebar,
+			Parent = W.sidebar,
 		})
 		rounded(button, 7)
 		local stroke = stroked(button, COLORS.Stroke, 1)
@@ -2788,7 +3175,7 @@ local function buildGui()
 			ZIndex = 5,
 			Parent = button,
 		})
-		navButtons[id] = {button = button, stroke = stroke, index = index, label = label, sub = sub}
+		W.navButtons[id] = {button = button, stroke = stroke, index = index, label = label, sub = sub}
 		attachPress(button)
 		button.MouseEnter:Connect(function()
 			if button:GetAttribute("Active") == true then
@@ -2805,7 +3192,7 @@ local function buildGui()
 			paintNav(id, false)
 		end)
 		button.MouseButton1Click:Connect(function()
-			showPage(id)
+			W.showPage(id)
 		end)
 	end
 
@@ -2813,26 +3200,26 @@ local function buildGui()
 	makeNav("main", "02", "MAIN SCRIPT", "CONTROLS", 102)
 	makeNav("settings", "03", "SETTINGS", "INPUTS", 162)
 
-	local statusCard = makeInstance("Frame", {
+	W.statusCard = makeInstance("Frame", {
 		Name = "StatusCard",
 		BackgroundColor3 = COLORS.Surface,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(14, 396),
 		Size = UDim2.fromOffset(204, 104),
 		ZIndex = 5,
-		Parent = sidebar,
+		Parent = W.sidebar,
 	})
-	rounded(statusCard, 8)
-	stroked(statusCard, COLORS.StrokeSoft, 1)
-	local statusDot = makeInstance("Frame", {
+	rounded(W.statusCard, 8)
+	stroked(W.statusCard, COLORS.StrokeSoft, 1)
+	W.statusDot = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Dim,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(14, 16),
 		Size = UDim2.fromOffset(7, 7),
 		ZIndex = 7,
-		Parent = statusCard,
+		Parent = W.statusCard,
 	})
-	rounded(statusDot, 4)
+	rounded(W.statusDot, 4)
 	makeLabel({
 		Text = "STATUS",
 		Font = FONT_BOLD,
@@ -2841,7 +3228,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(28, 13),
 		Size = UDim2.fromOffset(140, 11),
 		ZIndex = 6,
-		Parent = statusCard,
+		Parent = W.statusCard,
 	})
 	guiStatusLabel = makeLabel({
 		Text = "Ready",
@@ -2852,7 +3239,7 @@ local function buildGui()
 		Size = UDim2.fromOffset(176, 26),
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 6,
-		Parent = statusCard,
+		Parent = W.statusCard,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -2860,7 +3247,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(14, 64),
 		Size = UDim2.fromOffset(176, 1),
 		ZIndex = 6,
-		Parent = statusCard,
+		Parent = W.statusCard,
 	})
 	makeLabel({
 		Text = "TOGGLE KEY",
@@ -2870,9 +3257,9 @@ local function buildGui()
 		Position = UDim2.fromOffset(14, 76),
 		Size = UDim2.fromOffset(90, 11),
 		ZIndex = 6,
-		Parent = statusCard,
+		Parent = W.statusCard,
 	})
-	local sideKeyLabel = makeLabel({
+	W.sideKeyLabel = makeLabel({
 		Text = keyLabel(ToggleKey),
 		Font = FONT_HEAD,
 		TextSize = 14,
@@ -2881,7 +3268,7 @@ local function buildGui()
 		Size = UDim2.fromOffset(72, 18),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 6,
-		Parent = statusCard,
+		Parent = W.statusCard,
 	})
 	makeLabel({
 		Text = "v2.1",
@@ -2892,10 +3279,10 @@ local function buildGui()
 		Size = UDim2.fromOffset(204, 11),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		ZIndex = 6,
-		Parent = sidebar,
+		Parent = W.sidebar,
 	})
 
-	local content = makeInstance("Frame", {
+	W.content = makeInstance("Frame", {
 		Name = "Content",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -2903,10 +3290,10 @@ local function buildGui()
 		Size = UDim2.fromOffset(688, 548),
 		ClipsDescendants = true,
 		ZIndex = 3,
-		Parent = window,
+		Parent = W.window,
 	})
 
-	local restoreChip = makeButton({
+	W.restoreChip = makeButton({
 		Text = "S&S",
 		Font = FONT_HEAD,
 		TextSize = 14,
@@ -2916,10 +3303,10 @@ local function buildGui()
 		Size = UDim2.fromOffset(62, 34),
 		Visible = false,
 		ZIndex = 20,
-		Parent = screenGui,
+		Parent = W.screenGui,
 	})
-	rounded(restoreChip, 8)
-	local restoreChipStroke = stroked(restoreChip, COLORS.AccentDeep, 1)
+	rounded(W.restoreChip, 8)
+	W.restoreChipStroke = stroked(W.restoreChip, COLORS.AccentDeep, 1)
 
 	local function makePage(id: any)
 		local page = makeInstance("Frame", {
@@ -2928,14 +3315,14 @@ local function buildGui()
 			BorderSizePixel = 0,
 			Size = UDim2.fromScale(1, 1),
 			Visible = false,
-			Parent = content,
+			Parent = W.content,
 		})
-		pages[id] = page
+		W.pages[id] = page
 		return page
 	end
 
-	local homePage = makePage("home")
-	pageHeader(homePage, "01", "HOME", "OVERVIEW")
+	W.homePage = makePage("home")
+	pageHeader(W.homePage, "01", "HOME", "OVERVIEW")
 	makeLabel({
 		Text = "IN SERVER",
 		Font = FONT_BOLD,
@@ -2945,9 +3332,9 @@ local function buildGui()
 		Size = UDim2.fromOffset(186, 11),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 3,
-		Parent = homePage,
+		Parent = W.homePage,
 	})
-	local playerCountLabel = makeLabel({
+	W.playerCountLabel = makeLabel({
 		Text = "",
 		RichText = true,
 		Font = FONT_HEAD,
@@ -2957,29 +3344,33 @@ local function buildGui()
 		Size = UDim2.fromOffset(186, 30),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 3,
-		Parent = homePage,
+		Parent = W.homePage,
 	})
 
-	local banner = makePanel(homePage, 24, 82, 640, 150, true, 9)
+	W.homeStateStroke = nil
+	W.homeStateDot = nil
+	W.homeStateLabel = nil
+	do
+	W.banner = makePanel(W.homePage, 24, 82, 640, 150, true, 9)
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(0, 0),
 		Size = UDim2.fromOffset(3, 150),
 		ZIndex = 2,
-		Parent = banner,
+		Parent = W.banner,
 	})
 
-	local eyebrow = makeInstance("Frame", {
+	W.eyebrow = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.AccentTint,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(20, 14),
 		Size = UDim2.fromOffset(128, 18),
 		ZIndex = 4,
-		Parent = banner,
+		Parent = W.banner,
 	})
-	rounded(eyebrow, 4)
-	stroked(eyebrow, COLORS.AccentDeep, 1)
+	rounded(W.eyebrow, 4)
+	stroked(W.eyebrow, COLORS.AccentDeep, 1)
 	makeLabel({
 		Text = "AUTO BLACK FLASH",
 		Font = FONT_BOLD,
@@ -2989,7 +3380,7 @@ local function buildGui()
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 5,
-		Parent = eyebrow,
+		Parent = W.eyebrow,
 	})
 	makeLabel({
 		Text = "TSB NATIVE",
@@ -2999,7 +3390,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(158, 17),
 		Size = UDim2.fromOffset(120, 11),
 		ZIndex = 4,
-		Parent = banner,
+		Parent = W.banner,
 	})
 	makeLabel({
 		Text = "BLACK FLASH",
@@ -3010,7 +3401,7 @@ local function buildGui()
 		Size = UDim2.fromOffset(420, 54),
 		TextTransparency = 0.45,
 		ZIndex = 3,
-		Parent = banner,
+		Parent = W.banner,
 	})
 	makeLabel({
 		Text = "BLACK FLASH",
@@ -3020,18 +3411,18 @@ local function buildGui()
 		Position = UDim2.fromOffset(20, 36),
 		Size = UDim2.fromOffset(420, 54),
 		ZIndex = 4,
-		Parent = banner,
+		Parent = W.banner,
 	})
-	local flashRule = makeInstance("Frame", {
+	W.flashRule = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(22, 96),
 		Size = UDim2.fromOffset(26, 2),
 		ZIndex = 4,
-		Parent = banner,
+		Parent = W.banner,
 	})
-	rounded(flashRule, 1)
-	makeGradient(flashRule, COLORS.AccentHover, COLORS.AccentDeep, 0)
+	rounded(W.flashRule, 1)
+	makeGradient(W.flashRule, COLORS.AccentHover, COLORS.AccentDeep, 0)
 	makeLabel({
 		Text = "THE STRONGEST BATTLEGROUNDS",
 		Font = FONT_BOLD,
@@ -3040,7 +3431,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(56, 90),
 		Size = UDim2.fromOffset(280, 11),
 		ZIndex = 4,
-		Parent = banner,
+		Parent = W.banner,
 	})
 	makeLabel({
 		Text = "Silent counter with native M1 input",
@@ -3050,28 +3441,28 @@ local function buildGui()
 		Position = UDim2.fromOffset(22, 108),
 		Size = UDim2.fromOffset(340, 13),
 		ZIndex = 4,
-		Parent = banner,
+		Parent = W.banner,
 	})
-	local homeStateChip = makeInstance("Frame", {
+	W.homeStateChip = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.BaseDeep,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(20, 124),
 		Size = UDim2.fromOffset(216, 20),
 		ZIndex = 4,
-		Parent = banner,
+		Parent = W.banner,
 	})
-	rounded(homeStateChip, 5)
-	local homeStateStroke = stroked(homeStateChip, COLORS.StrokeSoft, 1)
-	local homeStateDot = makeInstance("Frame", {
+	rounded(W.homeStateChip, 5)
+	W.homeStateStroke = stroked(W.homeStateChip, COLORS.StrokeSoft, 1)
+	W.homeStateDot = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Dim,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(9, 7),
 		Size = UDim2.fromOffset(6, 6),
 		ZIndex = 5,
-		Parent = homeStateChip,
+		Parent = W.homeStateChip,
 	})
-	rounded(homeStateDot, 3)
-	local homeStateLabel = makeLabel({
+	rounded(W.homeStateDot, 3)
+	W.homeStateLabel = makeLabel({
 		Text = "AUTO BLACK FLASH : OFF",
 		Font = FONT_BOLD,
 		TextSize = 9,
@@ -3079,19 +3470,21 @@ local function buildGui()
 		Position = UDim2.fromOffset(22, 4),
 		Size = UDim2.fromOffset(188, 12),
 		ZIndex = 5,
-		Parent = homeStateChip,
+		Parent = W.homeStateChip,
 	})
+	end
 
-	local serverCard = makeInstance("Frame", {
+	do
+	W.serverCard = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Surface,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(24, 248),
 		Size = UDim2.fromOffset(392, 126),
 		ClipsDescendants = true,
-		Parent = homePage,
+		Parent = W.homePage,
 	})
-	rounded(serverCard, 8)
-	stroked(serverCard, COLORS.StrokeSoft, 1)
+	rounded(W.serverCard, 8)
+	stroked(W.serverCard, COLORS.StrokeSoft, 1)
 	makeLabel({
 		Text = "01",
 		Font = FONT_HEAD,
@@ -3100,7 +3493,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 13),
 		Size = UDim2.fromOffset(20, 16),
 		ZIndex = 3,
-		Parent = serverCard,
+		Parent = W.serverCard,
 	})
 	makeLabel({
 		Text = "SERVER CONTROL",
@@ -3110,7 +3503,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(39, 9),
 		Size = UDim2.fromOffset(200, 22),
 		ZIndex = 3,
-		Parent = serverCard,
+		Parent = W.serverCard,
 	})
 	makeLabel({
 		Text = "SHORTCUTS",
@@ -3121,7 +3514,7 @@ local function buildGui()
 		Size = UDim2.fromOffset(90, 11),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 3,
-		Parent = serverCard,
+		Parent = W.serverCard,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -3129,7 +3522,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 38),
 		Size = UDim2.fromOffset(360, 1),
 		ZIndex = 2,
-		Parent = serverCard,
+		Parent = W.serverCard,
 	})
 
 	local function makeCommandRow(parent: any, x: any, y: any, w: any, title: any, sub: any)
@@ -3188,27 +3581,28 @@ local function buildGui()
 		return button
 	end
 
-	local rejoinButton = makeCommandRow(serverCard, 16, 46, 360, "REJOIN SERVER", "Reset session state")
-	rejoinButton.MouseButton1Click:Connect(function()
+	W.rejoinButton = makeCommandRow(W.serverCard, 16, 46, 360, "REJOIN SERVER", "Reset session state")
+	W.rejoinButton.MouseButton1Click:Connect(function()
 		pcall(rejoinServer)
 	end)
-	local hopButton = makeCommandRow(serverCard, 16, 84, 360, "SERVER HOP", "Move to a fresh server")
-	hopButton.MouseButton1Click:Connect(function()
+	W.hopButton = makeCommandRow(W.serverCard, 16, 84, 360, "SERVER HOP", "Move to a fresh server")
+	W.hopButton.MouseButton1Click:Connect(function()
 		task.spawn(function()
 			pcall(hopServer)
 		end)
 	end)
+	end
 
-	local liveCard = makeInstance("Frame", {
+	W.liveCard = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Surface,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(432, 248),
 		Size = UDim2.fromOffset(232, 126),
 		ClipsDescendants = true,
-		Parent = homePage,
+		Parent = W.homePage,
 	})
-	rounded(liveCard, 8)
-	stroked(liveCard, COLORS.StrokeSoft, 1)
+	rounded(W.liveCard, 8)
+	stroked(W.liveCard, COLORS.StrokeSoft, 1)
 	makeLabel({
 		Text = "02",
 		Font = FONT_HEAD,
@@ -3217,7 +3611,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(14, 13),
 		Size = UDim2.fromOffset(20, 16),
 		ZIndex = 3,
-		Parent = liveCard,
+		Parent = W.liveCard,
 	})
 	makeLabel({
 		Text = "LIVE STATUS",
@@ -3227,7 +3621,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(38, 10),
 		Size = UDim2.fromOffset(170, 20),
 		ZIndex = 3,
-		Parent = liveCard,
+		Parent = W.liveCard,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -3235,18 +3629,18 @@ local function buildGui()
 		Position = UDim2.fromOffset(14, 38),
 		Size = UDim2.fromOffset(204, 1),
 		ZIndex = 2,
-		Parent = liveCard,
+		Parent = W.liveCard,
 	})
-	local liveDot = makeInstance("Frame", {
+	W.liveDot = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Dim,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(16, 53),
 		Size = UDim2.fromOffset(7, 7),
 		ZIndex = 4,
-		Parent = liveCard,
+		Parent = W.liveCard,
 	})
-	rounded(liveDot, 4)
-	local liveStatusLabel = makeLabel({
+	rounded(W.liveDot, 4)
+	W.liveStatusLabel = makeLabel({
 		Text = "Ready",
 		Font = FONT_HEAD,
 		TextSize = 19,
@@ -3255,7 +3649,7 @@ local function buildGui()
 		Size = UDim2.fromOffset(188, 24),
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
-		Parent = liveCard,
+		Parent = W.liveCard,
 	})
 	makeLabel({
 		Text = "CHAIN",
@@ -3265,9 +3659,9 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 78),
 		Size = UDim2.fromOffset(120, 11),
 		ZIndex = 3,
-		Parent = liveCard,
+		Parent = W.liveCard,
 	})
-	local homeHudEcho = makeLabel({
+	W.homeHudEcho = makeLabel({
 		Text = "chain idle",
 		Font = FONT_BOLD,
 		TextSize = 9,
@@ -3276,11 +3670,11 @@ local function buildGui()
 		Size = UDim2.fromOffset(200, 12),
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
-		Parent = liveCard,
+		Parent = W.liveCard,
 	})
 
-	local mainPage = makePage("main")
-	pageHeader(mainPage, "02", "MAIN SCRIPT", "CONTROLS")
+	W.mainPage = makePage("main")
+	pageHeader(W.mainPage, "02", "MAIN SCRIPT", "CONTROLS")
 	makeLabel({
 		Text = "STATUS",
 		Font = FONT_BOLD,
@@ -3290,9 +3684,9 @@ local function buildGui()
 		Size = UDim2.fromOffset(224, 11),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 3,
-		Parent = mainPage,
+		Parent = W.mainPage,
 	})
-	local mainLinkLabel = makeLabel({
+	W.mainLinkLabel = makeLabel({
 		Text = "OFFLINE",
 		Font = FONT_HEAD,
 		TextSize = 22,
@@ -3301,243 +3695,420 @@ local function buildGui()
 		Size = UDim2.fromOffset(224, 28),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 3,
-		Parent = mainPage,
+		Parent = W.mainPage,
 	})
 
-	local masterCard = makePanel(mainPage, 24, 82, 640, 106, true, 9)
+	W.masterCard = makePanel(W.mainPage, 24, 82, 640, 150, true, 9)
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.fromOffset(3, 106),
+		Size = UDim2.fromOffset(3, 150),
 		ZIndex = 2,
-		Parent = masterCard,
+		Parent = W.masterCard,
 	})
-	local masterIcon = makeInstance("Frame", {
+	W.masterIcon = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(18, 28),
-		Size = UDim2.fromOffset(50, 50),
+		Position = UDim2.fromOffset(18, 22),
+		Size = UDim2.fromOffset(48, 48),
 		ZIndex = 4,
-		Parent = masterCard,
+		Parent = W.masterCard,
 	})
-	rounded(masterIcon, 8)
-	stroked(masterIcon, COLORS.AccentHover, 1)
+	rounded(W.masterIcon, 8)
+	stroked(W.masterIcon, COLORS.AccentHover, 1)
 	makeLabel({
 		Text = "BF",
 		Font = FONT_HEAD,
-		TextSize = 21,
+		TextSize = 20,
 		TextColor3 = COLORS.Text,
 		Size = UDim2.fromScale(1, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 5,
-		Parent = masterIcon,
+		Parent = W.masterIcon,
 	})
 	makeLabel({
 		Text = "AUTO BLACK FLASH",
 		Font = FONT_HEAD,
-		TextSize = 25,
+		TextSize = 23,
 		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(84, 14),
+		Position = UDim2.fromOffset(82, 10),
 		Size = UDim2.fromOffset(340, 30),
 		ZIndex = 4,
-		Parent = masterCard,
+		Parent = W.masterCard,
 	})
 	makeLabel({
 		Text = "Blocks the friend's M1, then fires the counter.",
 		Font = FONT_BODY,
 		TextSize = 10,
 		TextColor3 = COLORS.Muted,
-		Position = UDim2.fromOffset(84, 46),
+		Position = UDim2.fromOffset(82, 42),
 		Size = UDim2.fromOffset(360, 13),
 		ZIndex = 4,
-		Parent = masterCard,
+		Parent = W.masterCard,
 	})
 	makeLabel({
 		Text = "Starts OFF each session. Switch or keybind to arm.",
 		Font = FONT_BODY,
 		TextSize = 9,
 		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(84, 62),
+		Position = UDim2.fromOffset(82, 58),
 		Size = UDim2.fromOffset(360, 12),
 		ZIndex = 4,
-		Parent = masterCard,
+		Parent = W.masterCard,
 	})
-	makeLabel({
-		Text = "Block  >  Counter  >  Reset",
-		Font = FONT_BOLD,
-		TextSize = 9,
-		TextColor3 = COLORS.AccentDeep,
-		Position = UDim2.fromOffset(84, 82),
-		Size = UDim2.fromOffset(320, 12),
-		ZIndex = 4,
-		Parent = masterCard,
-	})
-	local autoStateLabel = makeLabel({
+	W.autoStateLabel = makeLabel({
 		Text = "OFF",
 		Font = FONT_HEAD,
 		TextSize = 22,
 		TextColor3 = COLORS.Muted,
-		Position = UDim2.fromOffset(462, 40),
+		Position = UDim2.fromOffset(462, 26),
 		Size = UDim2.fromOffset(58, 26),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 4,
-		Parent = masterCard,
+		Parent = W.masterCard,
 	})
-	local autoSwitch = makeButton({
+	W.autoSwitch = makeButton({
 		Text = "",
 		BackgroundColor3 = COLORS.SurfaceHi,
-		Position = UDim2.fromOffset(548, 37),
+		Position = UDim2.fromOffset(548, 24),
 		Size = UDim2.fromOffset(68, 32),
 		ZIndex = 5,
-		Parent = masterCard,
+		Parent = W.masterCard,
 	})
-	rounded(autoSwitch, 16)
-	local autoSwitchStroke = stroked(autoSwitch, COLORS.Stroke, 1)
-	attachPress(autoSwitch)
-	local autoKnob = makeInstance("Frame", {
+	rounded(W.autoSwitch, 16)
+	W.autoSwitchStroke = stroked(W.autoSwitch, COLORS.Stroke, 1)
+	attachPress(W.autoSwitch)
+	W.autoKnob = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Muted,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(3, 3),
 		Size = UDim2.fromOffset(26, 26),
 		ZIndex = 6,
-		Parent = autoSwitch,
+		Parent = W.autoSwitch,
 	})
-	rounded(autoKnob, 13)
-	autoSwitch.MouseEnter:Connect(function()
-		if autoSwitch:GetAttribute("On") == true then
-			playTween(autoSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
-			playTween(autoSwitchStroke, 0.14, {Color = COLORS.Text})
+	rounded(W.autoKnob, 13)
+	W.autoSwitch.MouseEnter:Connect(function()
+		if W.autoSwitch:GetAttribute("On") == true then
+			playTween(W.autoSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
+			playTween(W.autoSwitchStroke, 0.14, {Color = COLORS.Text})
 		else
-			playTween(autoSwitch, 0.14, {BackgroundColor3 = COLORS.SurfaceTop})
-			playTween(autoSwitchStroke, 0.14, {Color = COLORS.Muted})
+			playTween(W.autoSwitch, 0.14, {BackgroundColor3 = COLORS.SurfaceTop})
+			playTween(W.autoSwitchStroke, 0.14, {Color = COLORS.Muted})
 		end
 	end)
-	autoSwitch.MouseLeave:Connect(function()
-		if autoSwitch:GetAttribute("On") == true then
-			playTween(autoSwitch, 0.18, {BackgroundColor3 = COLORS.Accent})
-			playTween(autoSwitchStroke, 0.18, {Color = COLORS.AccentHover})
+	W.autoSwitch.MouseLeave:Connect(function()
+		if W.autoSwitch:GetAttribute("On") == true then
+			playTween(W.autoSwitch, 0.18, {BackgroundColor3 = COLORS.Accent})
+			playTween(W.autoSwitchStroke, 0.18, {Color = COLORS.AccentHover})
 		else
-			playTween(autoSwitch, 0.18, {BackgroundColor3 = COLORS.SurfaceHi})
-			playTween(autoSwitchStroke, 0.18, {Color = COLORS.Stroke})
+			playTween(W.autoSwitch, 0.18, {BackgroundColor3 = COLORS.SurfaceHi})
+			playTween(W.autoSwitchStroke, 0.18, {Color = COLORS.Stroke})
 		end
 	end)
-	autoSwitch.MouseButton1Click:Connect(function()
+	W.autoSwitch.MouseButton1Click:Connect(function()
 		setAutoEnabled(not autoEnabled)
 	end)
-
-	local keybindCard = makePanel(mainPage, 24, 204, 308, 128, false, 8)
-	makeLabel({
-		Text = "01",
-		Font = FONT_HEAD,
-		TextSize = 12,
-		TextColor3 = COLORS.AccentSoft,
-		Position = UDim2.fromOffset(16, 12),
-		Size = UDim2.fromOffset(20, 16),
-		ZIndex = 3,
-		Parent = keybindCard,
-	})
-	makeLabel({
-		Text = "TOGGLE KEYBIND",
-		Font = FONT_HEAD,
-		TextSize = 17,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(38, 9),
-		Size = UDim2.fromOffset(200, 22),
-		ZIndex = 3,
-		Parent = keybindCard,
-	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(14, 36),
-		Size = UDim2.fromOffset(280, 1),
+		Position = UDim2.fromOffset(16, 88),
+		Size = UDim2.fromOffset(608, 1),
 		ZIndex = 2,
-		Parent = keybindCard,
+		Parent = W.masterCard,
 	})
 	makeLabel({
-		Text = "Click the keycap, then press any key.",
-		Font = FONT_BODY,
-		TextSize = 9,
-		TextColor3 = COLORS.Muted,
-		Position = UDim2.fromOffset(16, 46),
-		Size = UDim2.fromOffset(150, 28),
-		TextWrapped = true,
-		ZIndex = 3,
-		Parent = keybindCard,
-	})
-	local escBadge = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.BaseDeep,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(16, 86),
-		Size = UDim2.fromOffset(86, 20),
-		ZIndex = 3,
-		Parent = keybindCard,
-	})
-	rounded(escBadge, 4)
-	stroked(escBadge, COLORS.StrokeSoft, 1)
-	makeLabel({
-		Text = "ESC = CANCEL",
+		Text = "TOGGLE KEY",
 		Font = FONT_BOLD,
-		TextSize = 8,
+		TextSize = 9,
 		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(18, 100),
+		Size = UDim2.fromOffset(120, 12),
+		ZIndex = 3,
+		Parent = W.masterCard,
+	})
+	makeLabel({
+		Text = "Click the keycap, then press a key.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(18, 113),
+		Size = UDim2.fromOffset(280, 13),
+		ZIndex = 3,
+		Parent = W.masterCard,
+	})
+	W.keycapButton, W.keycapStroke, W.keycapLabel = makeKeycap(W.masterCard, 516, 96, 108, 40, 16)
+
+	W.autoBlockCard = makePanel(W.mainPage, 24, 244, 640, 150, false, 8)
+	W.autoBlockIcon = makeInstance("Frame", {
+		BackgroundColor3 = COLORS.AccentTint,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(18, 22),
+		Size = UDim2.fromOffset(48, 48),
+		ZIndex = 4,
+		Parent = W.autoBlockCard,
+	})
+	rounded(W.autoBlockIcon, 8)
+	stroked(W.autoBlockIcon, COLORS.AccentDeep, 1)
+	makeLabel({
+		Text = "AB",
+		Font = FONT_HEAD,
+		TextSize = 20,
+		TextColor3 = COLORS.AccentSoft,
 		Size = UDim2.fromScale(1, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
-		ZIndex = 4,
-		Parent = escBadge,
+		ZIndex = 5,
+		Parent = W.autoBlockIcon,
 	})
-	local keycapButton, keycapStroke, keycapLabel = makeKeycap(keybindCard, 184, 42, 108, 44, 17)
-
-	local modeCard = makePanel(mainPage, 348, 204, 316, 128, false, 8)
+	W.autoBlockButton = makeButton({
+		Text = "AUTO BLOCK",
+		Font = FONT_HEAD,
+		TextSize = 23,
+		TextColor3 = COLORS.Text,
+		BackgroundTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(82, 10),
+		Size = UDim2.fromOffset(300, 30),
+		ZIndex = 5,
+		Parent = W.autoBlockCard,
+	})
+	attachPress(W.autoBlockButton)
+	W.autoBlockButton.MouseEnter:Connect(function()
+		playTween(W.autoBlockButton, 0.14, {TextColor3 = COLORS.AccentSoft})
+	end)
+	W.autoBlockButton.MouseLeave:Connect(function()
+		playTween(W.autoBlockButton, 0.18, {TextColor3 = COLORS.Text})
+	end)
+	W.autoBlockButton.MouseButton1Click:Connect(function()
+		setAutoBlockEnabled(not autoBlockEnabled)
+	end)
 	makeLabel({
-		Text = "02",
+		Text = "Tracks threats from any side and holds guard.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(82, 42),
+		Size = UDim2.fromOffset(370, 13),
+		ZIndex = 4,
+		Parent = W.autoBlockCard,
+	})
+	makeLabel({
+		Text = "Smooth turn, no aimlock. Yields to chain camera.",
+		Font = FONT_BODY,
+		TextSize = 9,
+		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(82, 58),
+		Size = UDim2.fromOffset(370, 12),
+		ZIndex = 4,
+		Parent = W.autoBlockCard,
+	})
+	W.autoBlockStateLabel = makeLabel({
+		Text = "OFF",
+		Font = FONT_HEAD,
+		TextSize = 22,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(462, 26),
+		Size = UDim2.fromOffset(58, 26),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 4,
+		Parent = W.autoBlockCard,
+	})
+	W.autoBlockSwitch = makeButton({
+		Text = "",
+		BackgroundColor3 = COLORS.SurfaceHi,
+		Position = UDim2.fromOffset(548, 24),
+		Size = UDim2.fromOffset(68, 32),
+		ZIndex = 5,
+		Parent = W.autoBlockCard,
+	})
+	rounded(W.autoBlockSwitch, 16)
+	W.autoBlockSwitchStroke = stroked(W.autoBlockSwitch, COLORS.Stroke, 1)
+	attachPress(W.autoBlockSwitch)
+	W.autoBlockKnob = makeInstance("Frame", {
+		BackgroundColor3 = COLORS.Muted,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(3, 3),
+		Size = UDim2.fromOffset(26, 26),
+		ZIndex = 6,
+		Parent = W.autoBlockSwitch,
+	})
+	rounded(W.autoBlockKnob, 13)
+	W.autoBlockSwitch.MouseEnter:Connect(function()
+		if W.autoBlockSwitch:GetAttribute("On") == true then
+			playTween(W.autoBlockSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
+			playTween(W.autoBlockSwitchStroke, 0.14, {Color = COLORS.Text})
+		else
+			playTween(W.autoBlockSwitch, 0.14, {BackgroundColor3 = COLORS.SurfaceTop})
+			playTween(W.autoBlockSwitchStroke, 0.14, {Color = COLORS.Muted})
+		end
+	end)
+	W.autoBlockSwitch.MouseLeave:Connect(function()
+		if W.autoBlockSwitch:GetAttribute("On") == true then
+			playTween(W.autoBlockSwitch, 0.18, {BackgroundColor3 = COLORS.Accent})
+			playTween(W.autoBlockSwitchStroke, 0.18, {Color = COLORS.AccentHover})
+		else
+			playTween(W.autoBlockSwitch, 0.18, {BackgroundColor3 = COLORS.SurfaceHi})
+			playTween(W.autoBlockSwitchStroke, 0.18, {Color = COLORS.Stroke})
+		end
+	end)
+	W.autoBlockSwitch.MouseButton1Click:Connect(function()
+		setAutoBlockEnabled(not autoBlockEnabled)
+	end)
+	makeInstance("Frame", {
+		BackgroundColor3 = COLORS.StrokeSoft,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(16, 88),
+		Size = UDim2.fromOffset(608, 1),
+		ZIndex = 2,
+		Parent = W.autoBlockCard,
+	})
+	makeLabel({
+		Text = "TRIGGER KEY",
+		Font = FONT_BOLD,
+		TextSize = 9,
+		TextColor3 = COLORS.Dim,
+		Position = UDim2.fromOffset(18, 100),
+		Size = UDim2.fromOffset(120, 12),
+		ZIndex = 3,
+		Parent = W.autoBlockCard,
+	})
+	makeLabel({
+		Text = "Toggle guard. Key or mouse button 2 / 3.",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(18, 113),
+		Size = UDim2.fromOffset(320, 13),
+		ZIndex = 3,
+		Parent = W.autoBlockCard,
+	})
+	W.autoBlockKeyButton, W.autoBlockKeyStroke, W.autoBlockKeyLabel = makeKeycap(W.autoBlockCard, 516, 96, 108, 40, 16)
+	W.autoBlockKeyButton.MouseEnter:Connect(function()
+		if not (keybindChanging and keybindTarget == "autoblock") and W.autoBlockKeyButton:GetAttribute("Active") ~= true then
+			playTween(W.autoBlockKeyButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover})
+			playTween(W.autoBlockKeyStroke, 0.16, {Color = COLORS.AccentSoft})
+		end
+	end)
+	W.autoBlockKeyButton.MouseLeave:Connect(function()
+		if not (keybindChanging and keybindTarget == "autoblock") and W.autoBlockKeyButton:GetAttribute("Active") ~= true then
+			playTween(W.autoBlockKeyButton, 0.18, {BackgroundColor3 = COLORS.Raised})
+			playTween(W.autoBlockKeyStroke, 0.18, {Color = COLORS.Stroke})
+		end
+	end)
+	W.autoBlockKeyButton.MouseButton1Click:Connect(function()
+		if keybindChanging and keybindTarget == "autoblock" then
+			keybindChanging = false
+			keybindTarget = nil
+		else
+			keybindChanging = true
+			keybindTarget = "autoblock"
+		end
+		W.refreshers.keycap()
+	end)
+
+	W.displayCard = makePanel(W.mainPage, 24, 406, 640, 124, false, 8)
+	makeLabel({
+		Text = "03",
 		Font = FONT_HEAD,
 		TextSize = 12,
 		TextColor3 = COLORS.AccentSoft,
 		Position = UDim2.fromOffset(16, 12),
 		Size = UDim2.fromOffset(20, 16),
 		ZIndex = 3,
-		Parent = modeCard,
+		Parent = W.displayCard,
 	})
 	makeLabel({
-		Text = "MODE",
+		Text = "DISPLAY",
 		Font = FONT_HEAD,
 		TextSize = 17,
 		TextColor3 = COLORS.Text,
 		Position = UDim2.fromOffset(38, 9),
-		Size = UDim2.fromOffset(160, 22),
+		Size = UDim2.fromOffset(220, 22),
 		ZIndex = 3,
-		Parent = modeCard,
+		Parent = W.displayCard,
 	})
+	makeLabel({
+		Text = "HUD",
+		Font = FONT_BOLD,
+		TextSize = 9,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(430, 15),
+		Size = UDim2.fromOffset(92, 12),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 3,
+		Parent = W.displayCard,
+	})
+	W.hudStateLabel = makeLabel({
+		Text = "OFF",
+		Font = FONT_BOLD,
+		TextSize = 9,
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(538, 15),
+		Size = UDim2.fromOffset(32, 12),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 3,
+		Parent = W.displayCard,
+	})
+	W.hudSwitch = makeButton({
+		Text = "",
+		BackgroundColor3 = COLORS.SurfaceHi,
+		Position = UDim2.fromOffset(576, 11),
+		Size = UDim2.fromOffset(48, 24),
+		ZIndex = 4,
+		Parent = W.displayCard,
+	})
+	rounded(W.hudSwitch, 12)
+	W.hudSwitchStroke = stroked(W.hudSwitch, COLORS.Stroke, 1)
+	attachPress(W.hudSwitch)
+	W.hudKnob = makeInstance("Frame", {
+		BackgroundColor3 = COLORS.Muted,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(3, 3),
+		Size = UDim2.fromOffset(18, 18),
+		ZIndex = 5,
+		Parent = W.hudSwitch,
+	})
+	rounded(W.hudKnob, 9)
+	W.hudSwitch.MouseEnter:Connect(function()
+		if W.hudSwitch:GetAttribute("On") == true then
+			playTween(W.hudSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
+			playTween(W.hudSwitchStroke, 0.14, {Color = COLORS.Text})
+		else
+			playTween(W.hudSwitch, 0.14, {BackgroundColor3 = COLORS.SurfaceTop})
+			playTween(W.hudSwitchStroke, 0.14, {Color = COLORS.Muted})
+		end
+	end)
+	W.hudSwitch.MouseLeave:Connect(function()
+		if W.hudSwitch:GetAttribute("On") == true then
+			playTween(W.hudSwitch, 0.18, {BackgroundColor3 = COLORS.Accent})
+			playTween(W.hudSwitchStroke, 0.18, {Color = COLORS.AccentHover})
+		else
+			playTween(W.hudSwitch, 0.18, {BackgroundColor3 = COLORS.SurfaceHi})
+			playTween(W.hudSwitchStroke, 0.18, {Color = COLORS.Stroke})
+		end
+	end)
+	W.hudSwitch.MouseButton1Click:Connect(function()
+		W.setHudEnabled(not W.hudEnabled)
+	end)
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(14, 36),
-		Size = UDim2.fromOffset(288, 1),
+		Position = UDim2.fromOffset(16, 38),
+		Size = UDim2.fromOffset(608, 1),
 		ZIndex = 2,
-		Parent = modeCard,
-	})
-	makeLabel({
-		Text = "Camera handling while the chain is armed.",
-		Font = FONT_BODY,
-		TextSize = 9,
-		TextColor3 = COLORS.Muted,
-		Position = UDim2.fromOffset(16, 45),
-		Size = UDim2.fromOffset(280, 12),
-		ZIndex = 3,
-		Parent = modeCard,
+		Parent = W.displayCard,
 	})
 	for optionIndex, value in ipairs({"Silent", "Camera"}) do
-		local tileX = optionIndex == 1 and 16 or 164
+		local tileX = optionIndex == 1 and 16 or 328
 		local optionButton = makeButton({
 			Text = "",
 			BackgroundColor3 = COLORS.SurfaceHi,
-			Position = UDim2.fromOffset(tileX, 64),
-			Size = UDim2.fromOffset(136, 50),
+			Position = UDim2.fromOffset(tileX, 52),
+			Size = UDim2.fromOffset(296, 56),
 			ZIndex = 4,
-			Parent = modeCard,
+			Parent = W.displayCard,
 		})
 		rounded(optionButton, 6)
 		local optionStroke = stroked(optionButton, COLORS.Stroke, 1)
@@ -3545,7 +4116,7 @@ local function buildGui()
 		local optionDot = makeInstance("Frame", {
 			BackgroundColor3 = COLORS.Dim,
 			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(12, 13),
+			Position = UDim2.fromOffset(14, 20),
 			Size = UDim2.fromOffset(7, 7),
 			ZIndex = 5,
 			Parent = optionButton,
@@ -3554,24 +4125,24 @@ local function buildGui()
 		local optionLabel = makeLabel({
 			Text = value,
 			Font = FONT_HEAD,
-			TextSize = 15,
+			TextSize = 16,
 			TextColor3 = COLORS.Muted,
-			Position = UDim2.fromOffset(26, 7),
-			Size = UDim2.fromOffset(100, 20),
+			Position = UDim2.fromOffset(30, 9),
+			Size = UDim2.fromOffset(200, 21),
 			ZIndex = 5,
 			Parent = optionButton,
 		})
 		local optionSub = makeLabel({
-			Text = value == "Silent" and "camera stays put" or "snaps to target",
+			Text = value == "Silent" and "camera stays put" or "turns toward target",
 			Font = FONT_BODY,
-			TextSize = 8,
+			TextSize = 9,
 			TextColor3 = COLORS.Dim,
-			Position = UDim2.fromOffset(26, 28),
-			Size = UDim2.fromOffset(104, 11),
+			Position = UDim2.fromOffset(30, 32),
+			Size = UDim2.fromOffset(240, 12),
 			ZIndex = 5,
 			Parent = optionButton,
 		})
-		modeButtons[value] = {button = optionButton, stroke = optionStroke, dot = optionDot, label = optionLabel, sub = optionSub}
+		W.modeButtons[value] = {button = optionButton, stroke = optionStroke, dot = optionDot, label = optionLabel, sub = optionSub}
 		optionButton.MouseEnter:Connect(function()
 			if optionButton:GetAttribute("Active") ~= true then
 				playTween(optionButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover})
@@ -3588,237 +4159,20 @@ local function buildGui()
 		end)
 	end
 
-	local flowCard = makePanel(mainPage, 24, 344, 640, 186, false, 8)
-	makeLabel({
-		Text = "03",
-		Font = FONT_HEAD,
-		TextSize = 12,
-		TextColor3 = COLORS.AccentSoft,
-		Position = UDim2.fromOffset(16, 12),
-		Size = UDim2.fromOffset(20, 16),
-		ZIndex = 3,
-		Parent = flowCard,
-	})
-	makeLabel({
-		Text = "COUNTER STEPS",
-		Font = FONT_HEAD,
-		TextSize = 17,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(38, 9),
-		Size = UDim2.fromOffset(220, 22),
-		ZIndex = 3,
-		Parent = flowCard,
-	})
-	makeLabel({
-		Text = "HUD",
-		Font = FONT_BOLD,
-		TextSize = 9,
-		TextColor3 = COLORS.Muted,
-		Position = UDim2.fromOffset(440, 14),
-		Size = UDim2.fromOffset(92, 12),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		ZIndex = 3,
-		Parent = flowCard,
-	})
-	local hudStateLabel = makeLabel({
-		Text = "OFF",
-		Font = FONT_BOLD,
-		TextSize = 9,
-		TextColor3 = COLORS.Muted,
-		Position = UDim2.fromOffset(538, 14),
-		Size = UDim2.fromOffset(32, 12),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		ZIndex = 3,
-		Parent = flowCard,
-	})
-	local hudSwitch = makeButton({
-		Text = "",
-		BackgroundColor3 = COLORS.SurfaceHi,
-		Position = UDim2.fromOffset(576, 11),
-		Size = UDim2.fromOffset(48, 24),
-		ZIndex = 4,
-		Parent = flowCard,
-	})
-	rounded(hudSwitch, 12)
-	local hudSwitchStroke = stroked(hudSwitch, COLORS.Stroke, 1)
-	attachPress(hudSwitch)
-	local hudKnob = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.Muted,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(3, 3),
-		Size = UDim2.fromOffset(18, 18),
-		ZIndex = 5,
-		Parent = hudSwitch,
-	})
-	rounded(hudKnob, 9)
-	hudSwitch.MouseEnter:Connect(function()
-		if hudSwitch:GetAttribute("On") == true then
-			playTween(hudSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
-			playTween(hudSwitchStroke, 0.14, {Color = COLORS.Text})
-		else
-			playTween(hudSwitch, 0.14, {BackgroundColor3 = COLORS.SurfaceTop})
-			playTween(hudSwitchStroke, 0.14, {Color = COLORS.Muted})
-		end
-	end)
-	hudSwitch.MouseLeave:Connect(function()
-		if hudSwitch:GetAttribute("On") == true then
-			playTween(hudSwitch, 0.18, {BackgroundColor3 = COLORS.Accent})
-			playTween(hudSwitchStroke, 0.18, {Color = COLORS.AccentHover})
-		else
-			playTween(hudSwitch, 0.18, {BackgroundColor3 = COLORS.SurfaceHi})
-			playTween(hudSwitchStroke, 0.18, {Color = COLORS.Stroke})
-		end
-	end)
-	hudSwitch.MouseButton1Click:Connect(function()
-		setHudEnabled(not hudEnabled)
-	end)
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.StrokeSoft,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(16, 38),
-		Size = UDim2.fromOffset(608, 1),
-		ZIndex = 2,
-		Parent = flowCard,
-	})
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.StrokeSoft,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(29, 62),
-		Size = UDim2.fromOffset(1, 86),
-		ZIndex = 2,
-		Parent = flowCard,
-	})
-	local steps = {
-		{title = "ARM THE CHAIN", desc = "Land a hit or stun on the middle player."},
-		{title = "HOLD THE GUARD", desc = "Block only the friend's M1 while armed."},
-		{title = "RELEASE COUNTER", desc = "Drop block, wait the delay, then land your M1."},
-	}
-	for stepIndex, step in ipairs(steps) do
-		local y = 48 + (stepIndex - 1) * 45
-		local node = makeInstance("Frame", {
-			BackgroundColor3 = COLORS.AccentTint,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(16, y),
-			Size = UDim2.fromOffset(26, 26),
-			ZIndex = 3,
-			Parent = flowCard,
-		})
-		rounded(node, 5)
-		stroked(node, stepIndex == 3 and COLORS.AccentDeep or COLORS.AccentInk, 1)
-		makeLabel({
-			Text = tostring(stepIndex),
-			Font = FONT_HEAD,
-			TextSize = 12,
-			TextColor3 = stepIndex == 3 and COLORS.AccentSoft or COLORS.Muted,
-			Size = UDim2.fromScale(1, 1),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			ZIndex = 4,
-			Parent = node,
-		})
-		makeLabel({
-			Text = stepIndex .. "  " .. step.title,
-			Font = FONT_BOLD,
-			TextSize = 10,
-			TextColor3 = stepIndex == 3 and COLORS.Text or COLORS.Text,
-			Position = UDim2.fromOffset(54, y + 0),
-			Size = UDim2.fromOffset(340, 13),
-			ZIndex = 3,
-			Parent = flowCard,
-		})
-		makeLabel({
-			Text = step.desc,
-			Font = FONT_BODY,
-			TextSize = 9,
-			TextColor3 = COLORS.Muted,
-			Position = UDim2.fromOffset(54, y + 15),
-			Size = UDim2.fromOffset(346, 12),
-			ZIndex = 3,
-			Parent = flowCard,
-		})
-	end
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.StrokeSoft,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(414, 48),
-		Size = UDim2.fromOffset(1, 120),
-		ZIndex = 2,
-		Parent = flowCard,
-	})
-	makeLabel({
-		Text = "HUD PREVIEW",
-		Font = FONT_BOLD,
-		TextSize = 8,
-		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(434, 50),
-		Size = UDim2.fromOffset(160, 11),
-		ZIndex = 3,
-		Parent = flowCard,
-	})
-	local previewPill = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.BaseDeep,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(434, 64),
-		Size = UDim2.fromOffset(190, 28),
-		ZIndex = 3,
-		Parent = flowCard,
-	})
-	rounded(previewPill, 7)
-	stroked(previewPill, Color3.fromRGB(78, 20, 30), 1)
-	local previewDot = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.Accent,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(10, 11),
-		Size = UDim2.fromOffset(6, 6),
-		ZIndex = 4,
-		Parent = previewPill,
-	})
-	rounded(previewDot, 3)
-	makeLabel({
-		Text = "Watching | 2 ahead",
-		Font = FONT_BOLD,
-		TextSize = 9,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(22, 7),
-		Size = UDim2.fromOffset(162, 12),
-		ZIndex = 4,
-		Parent = previewPill,
-	})
-	makeLabel({
-		Text = "Stays visible while the menu is hidden.",
-		Font = FONT_BODY,
-		TextSize = 9,
-		TextColor3 = COLORS.Muted,
-		Position = UDim2.fromOffset(434, 102),
-		Size = UDim2.fromOffset(190, 44),
-		TextWrapped = true,
-		ZIndex = 3,
-		Parent = flowCard,
-	})
-	makeLabel({
-		Text = "ALWAYS ON TOP",
-		Font = FONT_BOLD,
-		TextSize = 8,
-		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(434, 158),
-		Size = UDim2.fromOffset(190, 11),
-		ZIndex = 3,
-		Parent = flowCard,
-	})
 
-	keycapButton.MouseEnter:Connect(function()
-		if not (keybindChanging and keybindTarget == "toggle") and keycapButton:GetAttribute("Active") ~= true then
-			playTween(keycapButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover})
-			playTween(keycapStroke, 0.16, {Color = COLORS.AccentSoft})
+	W.keycapButton.MouseEnter:Connect(function()
+		if not (keybindChanging and keybindTarget == "toggle") and W.keycapButton:GetAttribute("Active") ~= true then
+			playTween(W.keycapButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover})
+			playTween(W.keycapStroke, 0.16, {Color = COLORS.AccentSoft})
 		end
 	end)
-	keycapButton.MouseLeave:Connect(function()
-		if not (keybindChanging and keybindTarget == "toggle") and keycapButton:GetAttribute("Active") ~= true then
-			playTween(keycapButton, 0.18, {BackgroundColor3 = COLORS.Raised})
-			playTween(keycapStroke, 0.18, {Color = COLORS.Stroke})
+	W.keycapButton.MouseLeave:Connect(function()
+		if not (keybindChanging and keybindTarget == "toggle") and W.keycapButton:GetAttribute("Active") ~= true then
+			playTween(W.keycapButton, 0.18, {BackgroundColor3 = COLORS.Raised})
+			playTween(W.keycapStroke, 0.18, {Color = COLORS.Stroke})
 		end
 	end)
-	keycapButton.MouseButton1Click:Connect(function()
+	W.keycapButton.MouseButton1Click:Connect(function()
 		if keybindChanging and keybindTarget == "toggle" then
 			keybindChanging = false
 			keybindTarget = nil
@@ -3826,21 +4180,21 @@ local function buildGui()
 			keybindChanging = true
 			keybindTarget = "toggle"
 		end
-		refreshers.keycap()
+		W.refreshers.keycap()
 	end)
 
-	local settingsPage = makePage("settings")
-	pageHeader(settingsPage, "03", "SETTINGS", "INPUTS AND INTERFACE")
-	local buildTag = makeInstance("Frame", {
+	W.settingsPage = makePage("settings")
+	pageHeader(W.settingsPage, "03", "SETTINGS", "INPUTS AND INTERFACE")
+	W.buildTag = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.AccentTint,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(520, 24),
 		Size = UDim2.fromOffset(76, 22),
 		ZIndex = 3,
-		Parent = settingsPage,
+		Parent = W.settingsPage,
 	})
-	rounded(buildTag, 4)
-	stroked(buildTag, COLORS.AccentDeep, 1)
+	rounded(W.buildTag, 4)
+	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
 		Text = "BUILD 2.1",
 		Font = FONT_BOLD,
@@ -3850,18 +4204,18 @@ local function buildGui()
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 4,
-		Parent = buildTag,
+		Parent = W.buildTag,
 	})
-	local tsbTag = makeInstance("Frame", {
+	W.tsbTag = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.SurfaceHi,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(604, 24),
 		Size = UDim2.fromOffset(60, 22),
 		ZIndex = 3,
-		Parent = settingsPage,
+		Parent = W.settingsPage,
 	})
-	rounded(tsbTag, 4)
-	stroked(tsbTag, COLORS.Stroke, 1)
+	rounded(W.tsbTag, 4)
+	stroked(W.tsbTag, COLORS.Stroke, 1)
 	makeLabel({
 		Text = "TSB",
 		Font = FONT_BOLD,
@@ -3871,10 +4225,10 @@ local function buildGui()
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 4,
-		Parent = tsbTag,
+		Parent = W.tsbTag,
 	})
 
-	local guiKeyCard = makePanel(settingsPage, 24, 82, 640, 128, false, 8)
+	W.guiKeyCard = makePanel(W.settingsPage, 24, 82, 640, 128, false, 8)
 	makeLabel({
 		Text = "01",
 		Font = FONT_HEAD,
@@ -3883,7 +4237,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 12),
 		Size = UDim2.fromOffset(20, 16),
 		ZIndex = 3,
-		Parent = guiKeyCard,
+		Parent = W.guiKeyCard,
 	})
 	makeLabel({
 		Text = "GUI VISIBILITY KEYBIND",
@@ -3893,7 +4247,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(38, 9),
 		Size = UDim2.fromOffset(320, 22),
 		ZIndex = 3,
-		Parent = guiKeyCard,
+		Parent = W.guiKeyCard,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -3901,7 +4255,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 36),
 		Size = UDim2.fromOffset(608, 1),
 		ZIndex = 2,
-		Parent = guiKeyCard,
+		Parent = W.guiKeyCard,
 	})
 	makeLabel({
 		Text = "Click the keycap, then press a key to show or hide this menu.",
@@ -3911,7 +4265,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 50),
 		Size = UDim2.fromOffset(440, 15),
 		ZIndex = 3,
-		Parent = guiKeyCard,
+		Parent = W.guiKeyCard,
 	})
 	makeLabel({
 		Text = "The bind is saved across sessions. Esc cancels capture.",
@@ -3921,18 +4275,18 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 70),
 		Size = UDim2.fromOffset(400, 13),
 		ZIndex = 3,
-		Parent = guiKeyCard,
+		Parent = W.guiKeyCard,
 	})
-	local guiEscBadge = makeInstance("Frame", {
+	W.guiEscBadge = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.BaseDeep,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(16, 92),
 		Size = UDim2.fromOffset(104, 22),
 		ZIndex = 3,
-		Parent = guiKeyCard,
+		Parent = W.guiKeyCard,
 	})
-	rounded(guiEscBadge, 4)
-	stroked(guiEscBadge, COLORS.StrokeSoft, 1)
+	rounded(W.guiEscBadge, 4)
+	stroked(W.guiEscBadge, COLORS.StrokeSoft, 1)
 	makeLabel({
 		Text = "ESC = CANCEL",
 		Font = FONT_BOLD,
@@ -3942,22 +4296,22 @@ local function buildGui()
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 4,
-		Parent = guiEscBadge,
+		Parent = W.guiEscBadge,
 	})
-	local guiKeyButton, guiKeyStroke, guiKeyLabel = makeKeycap(guiKeyCard, 496, 42, 118, 50, 18)
-	guiKeyButton.MouseEnter:Connect(function()
+	W.guiKeyButton, W.guiKeyStroke, W.guiKeyLabel = makeKeycap(W.guiKeyCard, 496, 42, 118, 50, 18)
+	W.guiKeyButton.MouseEnter:Connect(function()
 		if not (keybindChanging and keybindTarget == "gui") then
-			playTween(guiKeyButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover})
-			playTween(guiKeyStroke, 0.16, {Color = COLORS.AccentSoft})
+			playTween(W.guiKeyButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover})
+			playTween(W.guiKeyStroke, 0.16, {Color = COLORS.AccentSoft})
 		end
 	end)
-	guiKeyButton.MouseLeave:Connect(function()
+	W.guiKeyButton.MouseLeave:Connect(function()
 		if not (keybindChanging and keybindTarget == "gui") then
-			playTween(guiKeyButton, 0.18, {BackgroundColor3 = COLORS.Raised})
-			playTween(guiKeyStroke, 0.18, {Color = COLORS.Stroke})
+			playTween(W.guiKeyButton, 0.18, {BackgroundColor3 = COLORS.Raised})
+			playTween(W.guiKeyStroke, 0.18, {Color = COLORS.Stroke})
 		end
 	end)
-	guiKeyButton.MouseButton1Click:Connect(function()
+	W.guiKeyButton.MouseButton1Click:Connect(function()
 		if keybindChanging and keybindTarget == "gui" then
 			keybindChanging = false
 			keybindTarget = nil
@@ -3965,10 +4319,10 @@ local function buildGui()
 			keybindChanging = true
 			keybindTarget = "gui"
 		end
-		refreshers.keycap()
+		W.refreshers.keycap()
 	end)
 
-	local aboutCard = makePanel(settingsPage, 24, 224, 388, 146, false, 8)
+	W.aboutCard = makePanel(W.settingsPage, 24, 224, 388, 146, false, 8)
 	makeLabel({
 		Text = "02",
 		Font = FONT_HEAD,
@@ -3977,7 +4331,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 12),
 		Size = UDim2.fromOffset(20, 16),
 		ZIndex = 3,
-		Parent = aboutCard,
+		Parent = W.aboutCard,
 	})
 	makeLabel({
 		Text = "ABOUT",
@@ -3987,7 +4341,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(38, 9),
 		Size = UDim2.fromOffset(200, 22),
 		ZIndex = 3,
-		Parent = aboutCard,
+		Parent = W.aboutCard,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -3995,7 +4349,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 36),
 		Size = UDim2.fromOffset(356, 1),
 		ZIndex = 2,
-		Parent = aboutCard,
+		Parent = W.aboutCard,
 	})
 	makeLabel({
 		Text = "SKIBIDI<font color=\"#ff4453\">ANDSIGMA</font>",
@@ -4006,7 +4360,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 45),
 		Size = UDim2.fromOffset(300, 30),
 		ZIndex = 3,
-		Parent = aboutCard,
+		Parent = W.aboutCard,
 	})
 	makeLabel({
 		Text = "Auto Black Flash for The Strongest Battlegrounds.",
@@ -4016,7 +4370,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 80),
 		Size = UDim2.fromOffset(350, 14),
 		ZIndex = 3,
-		Parent = aboutCard,
+		Parent = W.aboutCard,
 	})
 	makeLabel({
 		Text = "M1 block logic by Ayer (@aristooey). MIT licensed.",
@@ -4026,18 +4380,18 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 97),
 		Size = UDim2.fromOffset(350, 13),
 		ZIndex = 3,
-		Parent = aboutCard,
+		Parent = W.aboutCard,
 	})
-	local aboutChipA = makeInstance("Frame", {
+	W.aboutChipA = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.AccentTint,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(16, 118),
 		Size = UDim2.fromOffset(60, 18),
 		ZIndex = 3,
-		Parent = aboutCard,
+		Parent = W.aboutCard,
 	})
-	rounded(aboutChipA, 3)
-	stroked(aboutChipA, COLORS.AccentDeep, 1)
+	rounded(W.aboutChipA, 3)
+	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
 		Text = "v2.1",
 		Font = FONT_BOLD,
@@ -4047,18 +4401,18 @@ local function buildGui()
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 4,
-		Parent = aboutChipA,
+		Parent = W.aboutChipA,
 	})
-	local aboutChipB = makeInstance("Frame", {
+	W.aboutChipB = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.SurfaceHi,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(82, 118),
 		Size = UDim2.fromOffset(88, 18),
 		ZIndex = 3,
-		Parent = aboutCard,
+		Parent = W.aboutCard,
 	})
-	rounded(aboutChipB, 3)
-	stroked(aboutChipB, COLORS.StrokeSoft, 1)
+	rounded(W.aboutChipB, 3)
+	stroked(W.aboutChipB, COLORS.StrokeSoft, 1)
 	makeLabel({
 		Text = "TSB NATIVE",
 		Font = FONT_BOLD,
@@ -4068,10 +4422,10 @@ local function buildGui()
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 4,
-		Parent = aboutChipB,
+		Parent = W.aboutChipB,
 	})
 
-	local sessionCard = makePanel(settingsPage, 424, 224, 240, 146, false, 8)
+	W.sessionCard = makePanel(W.settingsPage, 424, 224, 240, 146, false, 8)
 	makeLabel({
 		Text = "03",
 		Font = FONT_HEAD,
@@ -4080,7 +4434,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 12),
 		Size = UDim2.fromOffset(20, 16),
 		ZIndex = 3,
-		Parent = sessionCard,
+		Parent = W.sessionCard,
 	})
 	makeLabel({
 		Text = "SESSION",
@@ -4090,7 +4444,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(38, 9),
 		Size = UDim2.fromOffset(160, 22),
 		ZIndex = 3,
-		Parent = sessionCard,
+		Parent = W.sessionCard,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -4098,7 +4452,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 36),
 		Size = UDim2.fromOffset(208, 1),
 		ZIndex = 2,
-		Parent = sessionCard,
+		Parent = W.sessionCard,
 	})
 	makeLabel({
 		Text = "Closes the menu and restores original input state.",
@@ -4109,9 +4463,9 @@ local function buildGui()
 		Size = UDim2.fromOffset(208, 30),
 		TextWrapped = true,
 		ZIndex = 3,
-		Parent = sessionCard,
+		Parent = W.sessionCard,
 	})
-	local unloadButton = makeButton({
+	W.unloadButton = makeButton({
 		Text = "UNLOAD SCRIPT",
 		Font = FONT_BOLD,
 		TextSize = 10,
@@ -4120,26 +4474,26 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 98),
 		Size = UDim2.fromOffset(208, 34),
 		ZIndex = 4,
-		Parent = sessionCard,
+		Parent = W.sessionCard,
 	})
-	rounded(unloadButton, 6)
-	local unloadStroke = stroked(unloadButton, COLORS.AccentDeep, 1)
-	attachPress(unloadButton)
-	unloadButton.MouseEnter:Connect(function()
-		playTween(unloadButton, 0.18, {BackgroundColor3 = COLORS.AccentDeep})
-		playTween(unloadStroke, 0.18, {Color = COLORS.Accent})
-		playTween(unloadButton, 0.18, {TextColor3 = COLORS.Text})
+	rounded(W.unloadButton, 6)
+	W.unloadStroke = stroked(W.unloadButton, COLORS.AccentDeep, 1)
+	attachPress(W.unloadButton)
+	W.unloadButton.MouseEnter:Connect(function()
+		playTween(W.unloadButton, 0.18, {BackgroundColor3 = COLORS.AccentDeep})
+		playTween(W.unloadStroke, 0.18, {Color = COLORS.Accent})
+		playTween(W.unloadButton, 0.18, {TextColor3 = COLORS.Text})
 	end)
-	unloadButton.MouseLeave:Connect(function()
-		playTween(unloadButton, 0.2, {BackgroundColor3 = COLORS.AccentTint})
-		playTween(unloadStroke, 0.2, {Color = COLORS.AccentDeep})
-		playTween(unloadButton, 0.2, {TextColor3 = COLORS.AccentSoft})
+	W.unloadButton.MouseLeave:Connect(function()
+		playTween(W.unloadButton, 0.2, {BackgroundColor3 = COLORS.AccentTint})
+		playTween(W.unloadStroke, 0.2, {Color = COLORS.AccentDeep})
+		playTween(W.unloadButton, 0.2, {TextColor3 = COLORS.AccentSoft})
 	end)
-	unloadButton.MouseButton1Click:Connect(function()
+	W.unloadButton.MouseButton1Click:Connect(function()
 		pcall(unload)
 	end)
 
-	local hotkeyCard = makePanel(settingsPage, 24, 384, 640, 144, false, 8)
+	W.hotkeyCard = makePanel(W.settingsPage, 24, 384, 640, 144, false, 8)
 	makeLabel({
 		Text = "04",
 		Font = FONT_HEAD,
@@ -4148,7 +4502,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 12),
 		Size = UDim2.fromOffset(20, 16),
 		ZIndex = 3,
-		Parent = hotkeyCard,
+		Parent = W.hotkeyCard,
 	})
 	makeLabel({
 		Text = "HOTKEYS",
@@ -4158,7 +4512,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(38, 9),
 		Size = UDim2.fromOffset(220, 22),
 		ZIndex = 3,
-		Parent = hotkeyCard,
+		Parent = W.hotkeyCard,
 	})
 	makeLabel({
 		Text = "SAVED AUTOMATICALLY",
@@ -4169,7 +4523,7 @@ local function buildGui()
 		Size = UDim2.fromOffset(224, 11),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 3,
-		Parent = hotkeyCard,
+		Parent = W.hotkeyCard,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -4177,16 +4531,16 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 36),
 		Size = UDim2.fromOffset(608, 1),
 		ZIndex = 2,
-		Parent = hotkeyCard,
+		Parent = W.hotkeyCard,
 	})
-	local function makeHotkeyRow(y: any, keyText: any, titleText: any, subText: any)
+	local function makeHotkeyEntry(x: any, y: any, keyText: any, titleText: any, subText: any)
 		local badge = makeInstance("Frame", {
 			BackgroundColor3 = COLORS.BaseDeep,
 			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(16, y),
-			Size = UDim2.fromOffset(64, 26),
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(60, 26),
 			ZIndex = 4,
-			Parent = hotkeyCard,
+			Parent = W.hotkeyCard,
 		})
 		rounded(badge, 5)
 		stroked(badge, COLORS.Stroke, 1)
@@ -4206,28 +4560,30 @@ local function buildGui()
 			Font = FONT_BOLD,
 			TextSize = 10,
 			TextColor3 = COLORS.Text,
-			Position = UDim2.fromOffset(96, y),
-			Size = UDim2.fromOffset(240, 13),
+			Position = UDim2.fromOffset(x + 72, y),
+			Size = UDim2.fromOffset(210, 13),
 			ZIndex = 4,
-			Parent = hotkeyCard,
+			Parent = W.hotkeyCard,
 		})
 		makeLabel({
 			Text = subText,
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
-			Position = UDim2.fromOffset(96, y + 14),
-			Size = UDim2.fromOffset(300, 12),
+			Position = UDim2.fromOffset(x + 72, y + 14),
+			Size = UDim2.fromOffset(210, 12),
 			ZIndex = 4,
-			Parent = hotkeyCard,
+			Parent = W.hotkeyCard,
 		})
 		return keyLabelObj
 	end
-	local hotkeyToggleLabel = makeHotkeyRow(48, keyLabel(ToggleKey), "TOGGLE ENGINE", "Arm or disarm")
-	local hotkeyGuiLabel = makeHotkeyRow(80, keyLabel(GuiToggleKey), "SHOW / HIDE GUI", "Toggle the menu")
-	local _escLabel = makeHotkeyRow(112, "ESC", "CANCEL CAPTURE", "Stop listening for a key")
+	W.hotkeyToggleLabel = makeHotkeyEntry(16, 52, keyLabel(ToggleKey), "TOGGLE ENGINE", "Arm or disarm")
+	W.hotkeyGuiLabel = makeHotkeyEntry(328, 52, keyLabel(GuiToggleKey), "SHOW / HIDE GUI", "Toggle the menu")
+	W.hotkeyAutoLabel = makeHotkeyEntry(16, 100, keyLabel(AutoBlockKey), "AUTO BLOCK", "Toggle guard mode")
+	W._escLabel = makeHotkeyEntry(328, 100, "ESC", "CANCEL CAPTURE", "Stop listening for a key")
 
-	local creditsCard = makePanel(homePage, 24, 386, 640, 146, false, 8)
+	do
+	W.creditsCard = makePanel(W.homePage, 24, 386, 640, 146, false, 8)
 	makeLabel({
 		Text = "03",
 		Font = FONT_HEAD,
@@ -4236,7 +4592,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 12),
 		Size = UDim2.fromOffset(20, 16),
 		ZIndex = 3,
-		Parent = creditsCard,
+		Parent = W.creditsCard,
 	})
 	makeLabel({
 		Text = "CREDITS",
@@ -4246,7 +4602,7 @@ local function buildGui()
 		Position = UDim2.fromOffset(38, 9),
 		Size = UDim2.fromOffset(180, 22),
 		ZIndex = 3,
-		Parent = creditsCard,
+		Parent = W.creditsCard,
 	})
 	makeLabel({
 		Text = "CONTRIBUTORS",
@@ -4257,7 +4613,7 @@ local function buildGui()
 		Size = UDim2.fromOffset(224, 12),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 3,
-		Parent = creditsCard,
+		Parent = W.creditsCard,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -4265,21 +4621,21 @@ local function buildGui()
 		Position = UDim2.fromOffset(16, 36),
 		Size = UDim2.fromOffset(608, 1),
 		ZIndex = 2,
-		Parent = creditsCard,
+		Parent = W.creditsCard,
 	})
 
-	local ownerUri = loadEmbeddedAsset("owner_v2_png", "sigmaandskibidi_owner_v2.png", AVATAR_OWNER_B64)
-	local testerUri = loadEmbeddedAsset("tester_v2_png", "sigmaandskibidi_tester_v2.png", AVATAR_TESTER_B64)
-	local helperUri = loadEmbeddedAsset("helper_v2_png", "sigmaandskibidi_helper_v2.png", AVATAR_HELPER_B64)
-	local mitUri = loadEmbeddedAsset("mit_v2_png", "sigmaandskibidi_mit_v2.png", AVATAR_MIT_B64)
-	local credits = {
+	W.ownerUri = loadEmbeddedAsset("owner_v2_png", "sigmaandskibidi_owner_v2.png", AVATAR_OWNER_B64)
+	W.testerUri = loadEmbeddedAsset("tester_v2_png", "sigmaandskibidi_tester_v2.png", AVATAR_TESTER_B64)
+	W.helperUri = loadEmbeddedAsset("helper_v2_png", "sigmaandskibidi_helper_v2.png", AVATAR_HELPER_B64)
+	W.mitUri = loadEmbeddedAsset("mit_v2_png", "sigmaandskibidi_mit_v2.png", AVATAR_MIT_B64)
+	W.credits = {
 		{
 			role = "OWNER",
 			name = "@amysteryman765",
 			sub = "Creator",
 			initial = "A",
 			tint = Color3.fromRGB(255, 70, 86),
-			image = ownerUri,
+			image = W.ownerUri,
 		},
 		{
 			role = "HELPER",
@@ -4287,7 +4643,7 @@ local function buildGui()
 			sub = "Script helper",
 			initial = "D",
 			tint = Color3.fromRGB(108, 132, 244),
-			image = helperUri,
+			image = W.helperUri,
 		},
 		{
 			role = "TESTER",
@@ -4295,7 +4651,7 @@ local function buildGui()
 			sub = "Testing",
 			initial = "T",
 			tint = Color3.fromRGB(224, 158, 82),
-			image = testerUri,
+			image = W.testerUri,
 		},
 		{
 			role = "MIT",
@@ -4303,11 +4659,11 @@ local function buildGui()
 			sub = "M1 block logic",
 			initial = "M",
 			tint = Color3.fromRGB(70, 184, 154),
-			image = mitUri,
+			image = W.mitUri,
 		},
 	}
 
-	for creditIndex, info in ipairs(credits) do
+	for creditIndex, info in ipairs(W.credits) do
 		local column = (creditIndex - 1) % 2
 		local row = math.floor((creditIndex - 1) / 2)
 		local x = 16 + column * 308
@@ -4318,7 +4674,7 @@ local function buildGui()
 			Position = UDim2.fromOffset(x, y),
 			Size = UDim2.fromOffset(38, 38),
 			ZIndex = 4,
-			Parent = creditsCard,
+			Parent = W.creditsCard,
 		})
 		if info.image then
 			makeInstance("ImageLabel", {
@@ -4360,7 +4716,7 @@ local function buildGui()
 			Position = UDim2.fromOffset(x + 46, y - 3),
 			Size = UDim2.fromOffset(200, 11),
 			ZIndex = 4,
-			Parent = creditsCard,
+			Parent = W.creditsCard,
 		})
 		makeLabel({
 			Text = info.name,
@@ -4370,7 +4726,7 @@ local function buildGui()
 			Position = UDim2.fromOffset(x + 46, y + 9),
 			Size = UDim2.fromOffset(240, 17),
 			ZIndex = 4,
-			Parent = creditsCard,
+			Parent = W.creditsCard,
 		})
 		makeLabel({
 			Text = info.sub,
@@ -4380,11 +4736,12 @@ local function buildGui()
 			Position = UDim2.fromOffset(x + 46, y + 27),
 			Size = UDim2.fromOffset(220, 12),
 			ZIndex = 4,
-			Parent = creditsCard,
+			Parent = W.creditsCard,
 		})
 	end
+	end
 
-	local hudGui = makeInstance("ScreenGui", {
+	W.hudGui = makeInstance("ScreenGui", {
 		Name = "SigmaAndSkibidiHud",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
@@ -4393,7 +4750,7 @@ local function buildGui()
 		Enabled = false,
 		Parent = PlayerGui,
 	})
-	local hudShadow = makeInstance("TextLabel", {
+	W.hudShadow = makeInstance("TextLabel", {
 		Name = "Shadow",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -4410,14 +4767,14 @@ local function buildGui()
 		RichText = true,
 		Text = "",
 		ZIndex = 1,
-		Parent = hudGui,
+		Parent = W.hudGui,
 	})
 	makeInstance("UIPadding", {
 		PaddingLeft = UDim.new(0, 12),
 		PaddingRight = UDim.new(0, 12),
-		Parent = hudShadow,
+		Parent = W.hudShadow,
 	})
-	local hudPill = makeInstance("Frame", {
+	W.hudPill = makeInstance("Frame", {
 		Name = "Pill",
 		BackgroundColor3 = COLORS.Panel,
 		BorderSizePixel = 0,
@@ -4426,16 +4783,16 @@ local function buildGui()
 		Position = UDim2.new(0.5, 0, 0, 4),
 		Size = UDim2.fromOffset(0, 28),
 		ZIndex = 2,
-		Parent = hudGui,
+		Parent = W.hudGui,
 	})
-	rounded(hudPill, 6)
-	local hudStroke = stroked(hudPill, Color3.fromRGB(78, 20, 30), 1)
+	rounded(W.hudPill, 6)
+	W.hudStroke = stroked(W.hudPill, Color3.fromRGB(78, 20, 30), 1)
 	makeInstance("UIPadding", {
 		PaddingLeft = UDim.new(0, 12),
 		PaddingRight = UDim.new(0, 12),
-		Parent = hudPill,
+		Parent = W.hudPill,
 	})
-	local hudLabel = makeInstance("TextLabel", {
+	W.hudLabel = makeInstance("TextLabel", {
 		Name = "Text",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -4450,16 +4807,16 @@ local function buildGui()
 		TextYAlignment = Enum.TextYAlignment.Center,
 		Text = "",
 		ZIndex = 3,
-		Parent = hudPill,
+		Parent = W.hudPill,
 	})
 
-	local hudText = ""
-	local hudDot = string.char(226, 128, 162)
+	W.hudText = ""
+	W.hudDot = string.char(226, 128, 162)
 	local function paintHud(text: any)
-		hudText = tostring(text or "")
-		local markup = "<font color=\"#ff3b4b\">" .. hudDot .. "</font>  " .. hudText
-		hudLabel.Text = markup
-		hudShadow.Text = markup
+		W.hudText = tostring(text or "")
+		local markup = "<font color=\"#ff3b4b\">" .. W.hudDot .. "</font>  " .. W.hudText
+		W.hudLabel.Text = markup
+		W.hudShadow.Text = markup
 	end
 
 	local function paintHomeStatus(text: any)
@@ -4475,28 +4832,28 @@ local function buildGui()
 		elseif raw == "Armed" then
 			tail = "friend M1"
 		end
-		liveStatusLabel.Text = head
-		homeHudEcho.Text = tail
+		W.liveStatusLabel.Text = head
+		W.homeHudEcho.Text = tail
 	end
 
 	local function refreshHudToggle()
-		local on = hudEnabled == true
-		hudSwitch:SetAttribute("On", on)
-		playTween(hudSwitch, 0.18, {BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceHi})
-		playTween(hudSwitchStroke, 0.18, {Color = on and COLORS.AccentHover or COLORS.Stroke})
-		playTween(hudStroke, 0.18, {Color = on and Color3.fromRGB(138, 30, 44) or Color3.fromRGB(78, 20, 30)})
-		playTween(hudKnob, 0.2, {Position = UDim2.fromOffset(on and 27 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
-		hudStateLabel.Text = on and "ON" or "OFF"
-		playTween(hudStateLabel, 0.18, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
+		local on = W.hudEnabled == true
+		W.hudSwitch:SetAttribute("On", on)
+		playTween(W.hudSwitch, 0.18, {BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceHi})
+		playTween(W.hudSwitchStroke, 0.18, {Color = on and COLORS.AccentHover or COLORS.Stroke})
+		playTween(W.hudStroke, 0.18, {Color = on and Color3.fromRGB(138, 30, 44) or Color3.fromRGB(78, 20, 30)})
+		playTween(W.hudKnob, 0.2, {Position = UDim2.fromOffset(on and 27 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
+		W.hudStateLabel.Text = on and "ON" or "OFF"
+		playTween(W.hudStateLabel, 0.18, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
 	end
 
-	setHudEnabled = function(enabled: any)
-		hudEnabled = enabled == true
-		getgenv().sigmaandskibidi_hud = hudEnabled
-		hudGui.Enabled = hudEnabled
+	W.setHudEnabled = function(enabled: any)
+		W.hudEnabled = enabled == true
+		getgenv().sigmaandskibidi_hud = W.hudEnabled
+		W.hudGui.Enabled = W.hudEnabled
 		refreshHudToggle()
-		if hudEnabled then
-			paintHud(hudText)
+		if W.hudEnabled then
+			paintHud(W.hudText)
 		end
 	end
 
@@ -4505,8 +4862,8 @@ local function buildGui()
 		paintHomeStatus(text)
 	end
 
-	local windowScale = makeInstance("UIScale", {Scale = 1, Parent = window})
-	local windowShade = makeInstance("Frame", {
+	W.windowScale = makeInstance("UIScale", {Scale = 1, Parent = W.window})
+	W.windowShade = makeInstance("Frame", {
 		Name = "Shade",
 		BackgroundColor3 = COLORS.BaseDeep,
 		BorderSizePixel = 0,
@@ -4515,12 +4872,12 @@ local function buildGui()
 		BackgroundTransparency = 1,
 		Visible = false,
 		ZIndex = 60,
-		Parent = window,
+		Parent = W.window,
 	})
-	local restoreScale = makeInstance("UIScale", {Scale = 1, Parent = restoreChip})
-	local guiOpen = true
-	local closing = false
-	local guiTransition = 0
+	W.restoreScale = makeInstance("UIScale", {Scale = 1, Parent = W.restoreChip})
+	W.guiOpen = true
+	W.closing = false
+	W.guiTransition = 0
 
 	local function placeRestoreChip()
 		local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
@@ -4530,199 +4887,205 @@ local function buildGui()
 			x = saved.X
 			y = saved.Y
 		end
-		restoreChip.Position = UDim2.fromOffset(
+		W.restoreChip.Position = UDim2.fromOffset(
 			math.clamp(x, 8, math.max(viewport.X - 70, 8)),
 			math.clamp(y, 8, math.max(viewport.Y - 42, 8))
 		)
 	end
 
 	local function closeWindow()
-		if not guiOpen or closing then
+		if not W.guiOpen or W.closing then
 			return
 		end
-		closing = true
-		guiOpen = false
-		guiTransition = guiTransition + 1
-		local token = guiTransition
+		W.closing = true
+		W.guiOpen = false
+		W.guiTransition = W.guiTransition + 1
+		local token = W.guiTransition
 		placeRestoreChip()
-		restoreChip.Visible = true
-		restoreChip.BackgroundTransparency = 1
-		restoreChip.TextTransparency = 1
-		restoreChipStroke.Transparency = 1
-		restoreScale.Scale = 0.78
-		playTween(restoreChip, 0.34, {BackgroundTransparency = 0, TextTransparency = 0})
-		playTween(restoreChipStroke, 0.34, {Transparency = 0})
-		playTween(restoreScale, 0.34, {Scale = 1})
-		windowShade.Visible = true
-		windowShade.BackgroundTransparency = 1
-		playTween(windowScale, 0.34, {Scale = 0.94})
-		local fade = playTween(windowShade, 0.28, {BackgroundTransparency = 0})
+		W.restoreChip.Visible = true
+		W.restoreChip.BackgroundTransparency = 1
+		W.restoreChip.TextTransparency = 1
+		W.restoreChipStroke.Transparency = 1
+		W.restoreScale.Scale = 0.78
+		playTween(W.restoreChip, 0.34, {BackgroundTransparency = 0, TextTransparency = 0})
+		playTween(W.restoreChipStroke, 0.34, {Transparency = 0})
+		playTween(W.restoreScale, 0.34, {Scale = 1})
+		W.windowShade.Visible = true
+		W.windowShade.BackgroundTransparency = 1
+		playTween(W.windowScale, 0.34, {Scale = 0.94})
+		local fade = playTween(W.windowShade, 0.28, {BackgroundTransparency = 0})
 		fade.Completed:Connect(function()
-			if token ~= guiTransition then
+			if token ~= W.guiTransition then
 				return
 			end
-			if not guiOpen then
-				window.Visible = false
-				windowShade.Visible = false
-				windowShade.BackgroundTransparency = 1
+			if not W.guiOpen then
+				W.window.Visible = false
+				W.windowShade.Visible = false
+				W.windowShade.BackgroundTransparency = 1
 			end
-			closing = false
+			W.closing = false
 		end)
 	end
 
 	local function openWindow()
-		if guiOpen then
+		if W.guiOpen then
 			return
 		end
-		guiOpen = true
-		closing = false
-		guiTransition = guiTransition + 1
-		local token = guiTransition
-		window.Visible = true
-		windowScale.Scale = 0.94
-		windowShade.Visible = true
-		windowShade.BackgroundTransparency = 0
-		playTween(windowScale, 0.38, {Scale = 1})
-		local fade = playTween(windowShade, 0.34, {BackgroundTransparency = 1})
+		W.guiOpen = true
+		W.closing = false
+		W.guiTransition = W.guiTransition + 1
+		local token = W.guiTransition
+		W.window.Visible = true
+		W.windowScale.Scale = 0.94
+		W.windowShade.Visible = true
+		W.windowShade.BackgroundTransparency = 0
+		playTween(W.windowScale, 0.38, {Scale = 1})
+		local fade = playTween(W.windowShade, 0.34, {BackgroundTransparency = 1})
 		fade.Completed:Connect(function()
-			if token == guiTransition and guiOpen then
-				windowShade.Visible = false
-				windowShade.BackgroundTransparency = 1
+			if token == W.guiTransition and W.guiOpen then
+				W.windowShade.Visible = false
+				W.windowShade.BackgroundTransparency = 1
 			end
 		end)
-		playTween(restoreChip, 0.28, {BackgroundTransparency = 1, TextTransparency = 1})
-		playTween(restoreChipStroke, 0.28, {Transparency = 1})
-		playTween(restoreScale, 0.28, {Scale = 0.8})
+		playTween(W.restoreChip, 0.28, {BackgroundTransparency = 1, TextTransparency = 1})
+		playTween(W.restoreChipStroke, 0.28, {Transparency = 1})
+		playTween(W.restoreScale, 0.28, {Scale = 0.8})
 		task.delay(0.3, function()
-			if token == guiTransition and guiOpen then
-				restoreChip.Visible = false
-				restoreChip.BackgroundTransparency = 0
-				restoreChip.TextTransparency = 0
-				restoreChipStroke.Transparency = 0
-				restoreScale.Scale = 1
+			if token == W.guiTransition and W.guiOpen then
+				W.restoreChip.Visible = false
+				W.restoreChip.BackgroundTransparency = 0
+				W.restoreChip.TextTransparency = 0
+				W.restoreChipStroke.Transparency = 0
+				W.restoreScale.Scale = 1
 			end
 		end)
 	end
 
-	hideButton.MouseEnter:Connect(function()
-		playTween(hideButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover, TextColor3 = COLORS.Text})
-		playTween(hideStroke, 0.16, {Color = COLORS.Stroke})
+	W.hideButton.MouseEnter:Connect(function()
+		playTween(W.hideButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover, TextColor3 = COLORS.Text})
+		playTween(W.hideStroke, 0.16, {Color = COLORS.Stroke})
 	end)
-	hideButton.MouseLeave:Connect(function()
-		playTween(hideButton, 0.18, {BackgroundColor3 = COLORS.SurfaceHi, TextColor3 = COLORS.Muted})
-		playTween(hideStroke, 0.18, {Color = COLORS.Stroke})
+	W.hideButton.MouseLeave:Connect(function()
+		playTween(W.hideButton, 0.18, {BackgroundColor3 = COLORS.SurfaceHi, TextColor3 = COLORS.Muted})
+		playTween(W.hideStroke, 0.18, {Color = COLORS.Stroke})
 	end)
-	hideButton.MouseButton1Click:Connect(function()
+	W.hideButton.MouseButton1Click:Connect(function()
 		closeWindow()
 	end)
 
-	local chipDragging = false
-	local chipMoved = false
-	local chipStartMouse = Vector2.zero
-	local chipStartPos = Vector2.zero
+	do
+	W.chipDragging = false
+	W.chipMoved = false
+	W.chipStartMouse = Vector2.zero
+	W.chipStartPos = Vector2.zero
 	local function clampChipPosition(x: any, y: any)
 		local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 		return math.clamp(x, 8, math.max(viewport.X - 70, 8)), math.clamp(y, 8, math.max(viewport.Y - 42, 8))
 	end
-	restoreChip.InputBegan:Connect(function(input: any)
+	W.restoreChip.InputBegan:Connect(function(input: any)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			chipDragging = true
-			chipMoved = false
-			chipStartMouse = Vector2.new(input.Position.X, input.Position.Y)
-			chipStartPos = Vector2.new(restoreChip.Position.X.Offset, restoreChip.Position.Y.Offset)
+			W.chipDragging = true
+			W.chipMoved = false
+			W.chipStartMouse = Vector2.new(input.Position.X, input.Position.Y)
+			W.chipStartPos = Vector2.new(W.restoreChip.Position.X.Offset, W.restoreChip.Position.Y.Offset)
 		end
 	end)
-	table.insert(guiExternalConnections, UserInputService.InputChanged:Connect(function(input: any)
-		if not chipDragging then
+	table.insert(W.guiExternalConnections, UserInputService.InputChanged:Connect(function(input: any)
+		if not W.chipDragging then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
 			return
 		end
-		local delta = Vector2.new(input.Position.X, input.Position.Y) - chipStartMouse
+		local delta = Vector2.new(input.Position.X, input.Position.Y) - W.chipStartMouse
 		if delta.Magnitude > 3 then
-			chipMoved = true
+			W.chipMoved = true
 		end
-		local x, y = clampChipPosition(chipStartPos.X + delta.X, chipStartPos.Y + delta.Y)
-		restoreChip.Position = UDim2.fromOffset(x, y)
+		local x, y = clampChipPosition(W.chipStartPos.X + delta.X, W.chipStartPos.Y + delta.Y)
+		W.restoreChip.Position = UDim2.fromOffset(x, y)
 	end))
-	table.insert(guiExternalConnections, UserInputService.InputEnded:Connect(function(input: any)
-		if not chipDragging then
+	table.insert(W.guiExternalConnections, UserInputService.InputEnded:Connect(function(input: any)
+		if not W.chipDragging then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
 			return
 		end
-		chipDragging = false
-		if chipMoved then
+		W.chipDragging = false
+		if W.chipMoved then
 			getgenv().sigmaandskibidi_restore_pos = {
-				X = restoreChip.Position.X.Offset,
-				Y = restoreChip.Position.Y.Offset,
+				X = W.restoreChip.Position.X.Offset,
+				Y = W.restoreChip.Position.Y.Offset,
 			}
 		else
 			openWindow()
 		end
 	end))
-	restoreChip.MouseEnter:Connect(function()
-		playTween(restoreChip, 0.18, {Size = UDim2.fromOffset(66, 36), BackgroundColor3 = COLORS.RaisedHover})
-		playTween(restoreChipStroke, 0.18, {Color = COLORS.AccentSoft})
+	W.restoreChip.MouseEnter:Connect(function()
+		playTween(W.restoreChip, 0.18, {Size = UDim2.fromOffset(66, 36), BackgroundColor3 = COLORS.RaisedHover})
+		playTween(W.restoreChipStroke, 0.18, {Color = COLORS.AccentSoft})
 	end)
-	restoreChip.MouseLeave:Connect(function()
-		playTween(restoreChip, 0.22, {Size = UDim2.fromOffset(62, 34), BackgroundColor3 = COLORS.SurfaceHi})
-		playTween(restoreChipStroke, 0.22, {Color = COLORS.AccentDeep})
+	W.restoreChip.MouseLeave:Connect(function()
+		playTween(W.restoreChip, 0.22, {Size = UDim2.fromOffset(62, 34), BackgroundColor3 = COLORS.SurfaceHi})
+		playTween(W.restoreChipStroke, 0.22, {Color = COLORS.AccentDeep})
 	end)
+	end
 
-	local dragging = false
-	local dragStartMouse = Vector2.zero
-	local dragStartPosition = Vector2.zero
-	dragBar.InputBegan:Connect(function(input: any)
+	do
+	W.dragging = false
+	W.dragStartMouse = Vector2.zero
+	W.dragStartPosition = Vector2.zero
+	W.dragBar.InputBegan:Connect(function(input: any)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragStartMouse = Vector2.new(input.Position.X, input.Position.Y)
+			W.dragging = true
+			W.dragStartMouse = Vector2.new(input.Position.X, input.Position.Y)
 			local originX, originY = 0, 0
 			pcall(function()
-				originX = screenGui.AbsolutePosition.X
-				originY = screenGui.AbsolutePosition.Y
+				originX = W.screenGui.AbsolutePosition.X
+				originY = W.screenGui.AbsolutePosition.Y
 			end)
-			dragStartPosition = Vector2.new(
-				window.AbsolutePosition.X - originX + window.AbsoluteSize.X / 2,
-				window.AbsolutePosition.Y - originY + window.AbsoluteSize.Y / 2
+			W.dragStartPosition = Vector2.new(
+				W.window.AbsolutePosition.X - originX + W.window.AbsoluteSize.X / 2,
+				W.window.AbsolutePosition.Y - originY + W.window.AbsoluteSize.Y / 2
 			)
 		end
 	end)
-	table.insert(guiExternalConnections, UserInputService.InputChanged:Connect(function(input: any)
-		if not dragging then
+	table.insert(W.guiExternalConnections, UserInputService.InputChanged:Connect(function(input: any)
+		if not W.dragging then
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStartMouse
-			window.Position = UDim2.fromOffset(dragStartPosition.X + delta.X, dragStartPosition.Y + delta.Y)
+			local delta = Vector2.new(input.Position.X, input.Position.Y) - W.dragStartMouse
+			W.window.Position = UDim2.fromOffset(W.dragStartPosition.X + delta.X, W.dragStartPosition.Y + delta.Y)
 		end
 	end))
-	table.insert(guiExternalConnections, UserInputService.InputEnded:Connect(function(input: any)
+	table.insert(W.guiExternalConnections, UserInputService.InputEnded:Connect(function(input: any)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = false
+			W.dragging = false
 		end
 	end))
+	end
 
-	local maxPlayers = Players.MaxPlayers > 0 and Players.MaxPlayers or 15
+	do
+	W.maxPlayers = Players.MaxPlayers > 0 and Players.MaxPlayers or 15
 	local function updatePlayerCount()
 		local current = #Players:GetPlayers()
-		playerCountLabel.Text = string.format("<font color=\"rgb(242,239,235)\">%d</font><font color=\"rgb(92,95,110)\"> / %d</font>", current, maxPlayers)
+		W.playerCountLabel.Text = string.format("<font color=\"rgb(242,239,235)\">%d</font><font color=\"rgb(92,95,110)\"> / %d</font>", current, W.maxPlayers)
 	end
 	updatePlayerCount()
-	table.insert(guiConnections, Players.PlayerAdded:Connect(function()
+	table.insert(W.guiConnections, Players.PlayerAdded:Connect(function()
 		updatePlayerCount()
 	end))
-	table.insert(guiConnections, Players.PlayerRemoving:Connect(function()
+	table.insert(W.guiConnections, Players.PlayerRemoving:Connect(function()
 		task.defer(updatePlayerCount)
 	end))
+	end
 
-	local pageAnimations: any = {}
-	local pageOrder: any = {home = 1, main = 2, settings = 3}
-	local pageY: any = {home = 42, main = 102, settings = 162}
+	W.pageAnimations = {}
+	W.pageOrder = {home = 1, main = 2, settings = 3}
+	W.pageY = {home = 42, main = 102, settings = 162}
 	local function cancelPageTweens(pageId: any)
-		local animations = pageAnimations[pageId]
+		local animations = W.pageAnimations[pageId]
 		if not animations then
 			return
 		end
@@ -4731,20 +5094,20 @@ local function buildGui()
 				anim:Cancel()
 			end)
 		end
-		pageAnimations[pageId] = nil
+		W.pageAnimations[pageId] = nil
 	end
 
-	showPage = function(id: any)
-		if currentPage == id then
+	W.showPage = function(id: any)
+		if W.currentPage == id then
 			return
 		end
-		local previous = currentPage
+		local previous = W.currentPage
 		local fromRight = true
-		if previous and pageOrder[previous] and pageOrder[id] then
-			fromRight = pageOrder[id] > pageOrder[previous]
+		if previous and W.pageOrder[previous] and W.pageOrder[id] then
+			fromRight = W.pageOrder[id] > W.pageOrder[previous]
 		end
-		currentPage = id
-		for pageId, page in pairs(pages) do
+		W.currentPage = id
+		for pageId, page in pairs(W.pages) do
 			cancelPageTweens(pageId)
 			if pageId == id then
 				page.Visible = true
@@ -4752,22 +5115,22 @@ local function buildGui()
 				local info = TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 				local enter = TweenService:Create(page, info, {Position = UDim2.fromOffset(0, 0)})
 				enter:Play()
-				pageAnimations[pageId] = {enter}
+				W.pageAnimations[pageId] = {enter}
 			else
 				page.Visible = false
 				page.Position = UDim2.fromOffset(0, 0)
 			end
 		end
-		if pageY[id] then
-			playTween(navIndicator, 0.24, {Position = UDim2.fromOffset(14, pageY[id] + 12)})
+		if W.pageY[id] then
+			playTween(W.navIndicator, 0.24, {Position = UDim2.fromOffset(14, W.pageY[id] + 12)})
 		end
-		for navId in pairs(navButtons) do
+		for navId in pairs(W.navButtons) do
 			paintNav(navId, navId == id)
 		end
 	end
 
-	refreshers.mode = function(mode: any)
-		for value, entry in pairs(modeButtons) do
+	W.refreshers.mode = function(mode: any)
+		for value, entry in pairs(W.modeButtons) do
 			local active = value == mode
 			entry.button:SetAttribute("Active", active)
 			playTween(entry.button, 0.2, {BackgroundColor3 = active and COLORS.AccentTint or COLORS.SurfaceHi})
@@ -4777,51 +5140,75 @@ local function buildGui()
 			playTween(entry.sub, 0.2, {TextColor3 = active and COLORS.AccentSoft or COLORS.Dim})
 		end
 	end
-	guiCallbacks.refreshMode = refreshers.mode
+	guiCallbacks.refreshMode = W.refreshers.mode
 
-	refreshers.keycap = function()
+	W.refreshers.keycap = function()
 		local capturingToggle = keybindChanging and keybindTarget == "toggle"
 		local capturingGui = keybindChanging and keybindTarget == "gui"
+		local capturingAuto = keybindChanging and keybindTarget == "autoblock"
 		local engineOn = autoEnabled == true
-		keycapLabel.Text = capturingToggle and "..." or keyLabel(ToggleKey)
-		keycapButton:SetAttribute("Active", engineOn or capturingToggle)
+		W.keycapLabel.Text = capturingToggle and "..." or keyLabel(ToggleKey)
+		W.keycapButton:SetAttribute("Active", engineOn or capturingToggle)
 		if capturingToggle then
-			playTween(keycapButton, 0.16, {BackgroundColor3 = COLORS.SurfaceHi})
-			playTween(keycapStroke, 0.16, {Color = COLORS.Accent})
-			playTween(keycapLabel, 0.16, {TextColor3 = COLORS.AccentSoft})
+			playTween(W.keycapButton, 0.16, {BackgroundColor3 = COLORS.SurfaceHi})
+			playTween(W.keycapStroke, 0.16, {Color = COLORS.Accent})
+			playTween(W.keycapLabel, 0.16, {TextColor3 = COLORS.AccentSoft})
 		elseif engineOn then
-			playTween(keycapButton, 0.18, {BackgroundColor3 = COLORS.AccentTint})
-			playTween(keycapStroke, 0.18, {Color = COLORS.AccentDeep})
-			playTween(keycapLabel, 0.18, {TextColor3 = COLORS.AccentSoft})
+			playTween(W.keycapButton, 0.18, {BackgroundColor3 = COLORS.AccentTint})
+			playTween(W.keycapStroke, 0.18, {Color = COLORS.AccentDeep})
+			playTween(W.keycapLabel, 0.18, {TextColor3 = COLORS.AccentSoft})
 		else
-			playTween(keycapButton, 0.18, {BackgroundColor3 = COLORS.Raised})
-			playTween(keycapStroke, 0.18, {Color = COLORS.Stroke})
-			playTween(keycapLabel, 0.18, {TextColor3 = COLORS.Text})
+			playTween(W.keycapButton, 0.18, {BackgroundColor3 = COLORS.Raised})
+			playTween(W.keycapStroke, 0.18, {Color = COLORS.Stroke})
+			playTween(W.keycapLabel, 0.18, {TextColor3 = COLORS.Text})
 		end
-		guiKeyLabel.Text = capturingGui and "..." or keyLabel(GuiToggleKey)
-		guiKeyButton:SetAttribute("Active", capturingGui)
+		W.guiKeyLabel.Text = capturingGui and "..." or keyLabel(GuiToggleKey)
+		W.guiKeyButton:SetAttribute("Active", capturingGui)
 		if capturingGui then
-			playTween(guiKeyButton, 0.16, {BackgroundColor3 = COLORS.SurfaceHi})
-			playTween(guiKeyStroke, 0.16, {Color = COLORS.Accent})
-			playTween(guiKeyLabel, 0.16, {TextColor3 = COLORS.AccentSoft})
+			playTween(W.guiKeyButton, 0.16, {BackgroundColor3 = COLORS.SurfaceHi})
+			playTween(W.guiKeyStroke, 0.16, {Color = COLORS.Accent})
+			playTween(W.guiKeyLabel, 0.16, {TextColor3 = COLORS.AccentSoft})
 		else
-			playTween(guiKeyButton, 0.18, {BackgroundColor3 = COLORS.Raised})
-			playTween(guiKeyStroke, 0.18, {Color = COLORS.Stroke})
-			playTween(guiKeyLabel, 0.18, {TextColor3 = COLORS.Text})
+			playTween(W.guiKeyButton, 0.18, {BackgroundColor3 = COLORS.Raised})
+			playTween(W.guiKeyStroke, 0.18, {Color = COLORS.Stroke})
+			playTween(W.guiKeyLabel, 0.18, {TextColor3 = COLORS.Text})
 		end
-		titleKeyLabel.Text = keyLabel(ToggleKey)
-		sideKeyLabel.Text = keyLabel(ToggleKey)
-		hotkeyToggleLabel.Text = keyLabel(ToggleKey)
-		hotkeyGuiLabel.Text = keyLabel(GuiToggleKey)
+		W.autoBlockKeyLabel.Text = capturingAuto and "..." or keyLabel(AutoBlockKey)
+		W.autoBlockKeyButton:SetAttribute("Active", capturingAuto)
+		if capturingAuto then
+			playTween(W.autoBlockKeyButton, 0.16, {BackgroundColor3 = COLORS.SurfaceHi})
+			playTween(W.autoBlockKeyStroke, 0.16, {Color = COLORS.Accent})
+			playTween(W.autoBlockKeyLabel, 0.16, {TextColor3 = COLORS.AccentSoft})
+		else
+			playTween(W.autoBlockKeyButton, 0.18, {BackgroundColor3 = COLORS.Raised})
+			playTween(W.autoBlockKeyStroke, 0.18, {Color = COLORS.Stroke})
+			playTween(W.autoBlockKeyLabel, 0.18, {TextColor3 = COLORS.Text})
+		end
+		W.titleKeyLabel.Text = keyLabel(ToggleKey)
+		W.sideKeyLabel.Text = keyLabel(ToggleKey)
+		W.hotkeyToggleLabel.Text = keyLabel(ToggleKey)
+		W.hotkeyGuiLabel.Text = keyLabel(GuiToggleKey)
+		W.hotkeyAutoLabel.Text = keyLabel(AutoBlockKey)
 	end
-	guiCallbacks.refreshKeycap = refreshers.keycap
+	guiCallbacks.refreshKeycap = W.refreshers.keycap
+
+	W.refreshers.autoBlock = function(enabled: any)
+		local on = enabled == true
+		W.autoBlockSwitch:SetAttribute("On", on)
+		playTween(W.autoBlockSwitch, 0.2, {BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceHi})
+		playTween(W.autoBlockSwitchStroke, 0.2, {Color = on and COLORS.AccentHover or COLORS.Stroke})
+		playTween(W.autoBlockKnob, 0.22, {Position = UDim2.fromOffset(on and 39 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
+		W.autoBlockStateLabel.Text = on and "ON" or "OFF"
+		playTween(W.autoBlockStateLabel, 0.2, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
+	end
+	guiCallbacks.refreshAutoBlock = W.refreshers.autoBlock
 
 	local function syncStatusVisuals(armedFlag: any)
 		local armed = armedFlag == true
 		local enabled = autoEnabled == true
 		local dotColor = armed and COLORS.Accent or (enabled and COLORS.Success or COLORS.Dim)
-		playTween(statusDot, 0.2, {BackgroundColor3 = dotColor})
-		playTween(liveDot, 0.2, {BackgroundColor3 = dotColor})
+		playTween(W.statusDot, 0.2, {BackgroundColor3 = dotColor})
+		playTween(W.liveDot, 0.2, {BackgroundColor3 = dotColor})
 		playTween(guiStatusLabel, 0.2, {TextColor3 = armed and COLORS.AccentSoft or (enabled and COLORS.Text or COLORS.Muted)})
 		local linkText = "OFFLINE"
 		local linkColor = COLORS.Dim
@@ -4832,34 +5219,34 @@ local function buildGui()
 			linkText = "ONLINE"
 			linkColor = COLORS.Success
 		end
-		mainLinkLabel.Text = linkText
-		playTween(mainLinkLabel, 0.2, {TextColor3 = linkColor})
+		W.mainLinkLabel.Text = linkText
+		playTween(W.mainLinkLabel, 0.2, {TextColor3 = linkColor})
 	end
 
-	refreshers.enabled = function(enabled: any)
+	W.refreshers.enabled = function(enabled: any)
 		local on = enabled == true
-		autoSwitch:SetAttribute("On", on)
-		playTween(autoSwitch, 0.2, {BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceHi})
-		playTween(autoSwitchStroke, 0.2, {Color = on and COLORS.AccentHover or COLORS.Stroke})
-		playTween(autoKnob, 0.22, {Position = UDim2.fromOffset(on and 39 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
-		autoStateLabel.Text = on and "ON" or "OFF"
-		playTween(autoStateLabel, 0.2, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
-		homeStateLabel.Text = on and "AUTO BLACK FLASH : ON" or "AUTO BLACK FLASH : OFF"
-		playTween(homeStateLabel, 0.2, {TextColor3 = on and COLORS.Text or COLORS.Muted})
-		playTween(homeStateDot, 0.2, {BackgroundColor3 = on and COLORS.Accent or COLORS.Dim})
-		playTween(homeStateStroke, 0.2, {Color = on and Color3.fromRGB(120, 34, 46) or COLORS.StrokeSoft})
-		refreshers.keycap()
+		W.autoSwitch:SetAttribute("On", on)
+		playTween(W.autoSwitch, 0.2, {BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceHi})
+		playTween(W.autoSwitchStroke, 0.2, {Color = on and COLORS.AccentHover or COLORS.Stroke})
+		playTween(W.autoKnob, 0.22, {Position = UDim2.fromOffset(on and 39 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
+		W.autoStateLabel.Text = on and "ON" or "OFF"
+		playTween(W.autoStateLabel, 0.2, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
+		W.homeStateLabel.Text = on and "AUTO BLACK FLASH : ON" or "AUTO BLACK FLASH : OFF"
+		playTween(W.homeStateLabel, 0.2, {TextColor3 = on and COLORS.Text or COLORS.Muted})
+		playTween(W.homeStateDot, 0.2, {BackgroundColor3 = on and COLORS.Accent or COLORS.Dim})
+		playTween(W.homeStateStroke, 0.2, {Color = on and Color3.fromRGB(120, 34, 46) or COLORS.StrokeSoft})
+		W.refreshers.keycap()
 		syncStatusVisuals(chainArmed)
 		refreshStatus()
 	end
-	guiCallbacks.refreshEnabled = refreshers.enabled
+	guiCallbacks.refreshEnabled = W.refreshers.enabled
 
 	guiCallbacks.onArmed = function(armed: any)
 		syncStatusVisuals(armed == true)
 	end
 
 	guiCallbacks.toggleGui = function()
-		if guiOpen then
+		if W.guiOpen then
 			closeWindow()
 		else
 			openWindow()
@@ -4867,36 +5254,37 @@ local function buildGui()
 	end
 
 	guiCallbacks.destroy = function()
-		for _, connection in ipairs(guiConnections) do
+		for _, connection in ipairs(W.guiConnections) do
 			pcall(function()
 				connection:Disconnect()
 			end)
 		end
-		table.clear(guiConnections)
-		for _, connection in ipairs(guiExternalConnections) do
+		table.clear(W.guiConnections)
+		for _, connection in ipairs(W.guiExternalConnections) do
 			pcall(function()
 				connection:Disconnect()
 			end)
 		end
-		table.clear(guiExternalConnections)
-		for pageId in pairs(pageAnimations) do
+		table.clear(W.guiExternalConnections)
+		for pageId in pairs(W.pageAnimations) do
 			cancelPageTweens(pageId)
 		end
-		dragging = false
-		chipDragging = false
+		W.dragging = false
+		W.chipDragging = false
 		pcall(function()
-			hudGui:Destroy()
+			W.hudGui:Destroy()
 		end)
 		pcall(function()
-			screenGui:Destroy()
+			W.screenGui:Destroy()
 		end)
 	end
 
-	showPage("home")
-	refreshers.mode(CONFIG.Mode)
-	refreshers.enabled(autoEnabled)
-	refreshers.keycap()
-	setHudEnabled(hudEnabled)
+	W.showPage("home")
+	W.refreshers.mode(CONFIG.Mode)
+	W.refreshers.enabled(autoEnabled)
+	W.refreshers.autoBlock(autoBlockEnabled)
+	W.refreshers.keycap()
+	W.setHudEnabled(W.hudEnabled)
 	refreshStatus()
 end
 
