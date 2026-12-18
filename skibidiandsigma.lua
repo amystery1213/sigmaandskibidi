@@ -2494,8 +2494,11 @@ local function makeGradient(parent: any, colorA: any, colorB: any, rotation: any
 	})
 end
 
+COLORS.Sheens = {}
+
 local function addSheen(parent: any, zIndex: any, radius: any): any
 	local sheen = makeInstance("Frame", {
+		Name = "Sheen",
 		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(1, 1),
@@ -2504,17 +2507,20 @@ local function addSheen(parent: any, zIndex: any, radius: any): any
 		Parent = parent,
 	})
 	rounded(sheen, math.max(1, (radius or 8) - 2))
-	return makeInstance("UIGradient", {
+	local gradient = makeInstance("UIGradient", {
 		Rotation = 115,
+		Offset = Vector2.new(-0.9, 0),
 		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.985),
-			NumberSequenceKeypoint.new(0.42, 0.965),
-			NumberSequenceKeypoint.new(0.5, 0.93),
-			NumberSequenceKeypoint.new(0.58, 0.965),
-			NumberSequenceKeypoint.new(1, 0.985),
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.34, 1),
+			NumberSequenceKeypoint.new(0.5, 0.974),
+			NumberSequenceKeypoint.new(0.66, 1),
+			NumberSequenceKeypoint.new(1, 1),
 		}),
 		Parent = sheen,
 	})
+	table.insert(COLORS.Sheens, gradient)
+	return gradient
 end
 
 local function makeLabel(props: any): any
@@ -2837,6 +2843,7 @@ end
 
 local function buildGui()
 	local W: any = {}
+	table.clear(COLORS.Sheens)
 	W.glowUri = loadEmbeddedAsset("ui_glow_red_png", "sigmaandskibidi_glow_red.png", GLOW_RED_B64)
 	W.gridUri = loadEmbeddedAsset("ui_grid_dots_png", "sigmaandskibidi_grid_dots.png", GRID_DOTS_B64)
 	W.homeIconUri = loadEmbeddedAsset("ui_icon_home_png", "sigmaandskibidi_icon_home.png", ICON_HOME_B64)
@@ -3154,7 +3161,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 2.5",
+		Text = "BUILD 2.6",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3326,6 +3333,7 @@ local function buildGui()
 		entry.button.BackgroundColor3 = active and Color3.fromRGB(62, 18, 28) or COLORS.SurfaceHi
 		playTween(entry.button, 0.22, {BackgroundTransparency = active and 0 or 1})
 		playTween(entry.stroke, 0.22, {Transparency = active and 0 or 1, Color = active and COLORS.Accent or COLORS.Stroke})
+		playTween(entry.glow, 0.22, {ImageTransparency = active and 0.76 or 1})
 		playTween(entry.icon, 0.22, {ImageColor3 = active and COLORS.AccentSoft or COLORS.Muted})
 		playTween(entry.index, 0.22, {TextColor3 = active and COLORS.AccentSoft or COLORS.Dim})
 		playTween(entry.label, 0.22, {TextColor3 = active and COLORS.Text or COLORS.Muted})
@@ -3345,6 +3353,17 @@ local function buildGui()
 		rounded(button, 8)
 		local stroke = stroked(button, COLORS.Stroke, 1)
 		stroke.Transparency = 1
+		local glow = makeInstance("ImageLabel", {
+			Name = "Glow",
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = W.glowUri or "",
+			ImageTransparency = 1,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.new(1, 0, 1, 0),
+			ZIndex = 2,
+			Parent = button,
+		})
 		local icon = makeInstance("ImageLabel", {
 			Name = "Icon",
 			BackgroundTransparency = 1,
@@ -3387,7 +3406,7 @@ local function buildGui()
 			ZIndex = 5,
 			Parent = button,
 		})
-		W.navButtons[id] = {button = button, stroke = stroke, icon = icon, index = index, label = label, sub = sub}
+		W.navButtons[id] = {button = button, stroke = stroke, glow = glow, icon = icon, index = index, label = label, sub = sub}
 		attachPress(button)
 		button.MouseEnter:Connect(function()
 			if button:GetAttribute("Active") == true then
@@ -3395,6 +3414,7 @@ local function buildGui()
 			end
 			playTween(button, 0.18, {BackgroundTransparency = 0.35})
 			playTween(stroke, 0.18, {Transparency = 0.45})
+			playTween(glow, 0.18, {ImageTransparency = 0.9})
 			playTween(icon, 0.18, {ImageColor3 = COLORS.AccentSoft})
 			playTween(label, 0.18, {TextColor3 = COLORS.Text})
 		end)
@@ -3537,7 +3557,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v2.5",
+		Text = "v2.6",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -4541,6 +4561,7 @@ local function buildGui()
 		})
 		rounded(optionButton, 6)
 		makeGradient(optionButton, Color3.fromRGB(30, 34, 44), Color3.fromRGB(12, 14, 19), 90)
+		addSheen(optionButton, 3, 6)
 		local optionStroke = stroked(optionButton, COLORS.Stroke, 1)
 		makeInstance("Frame", {
 			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
@@ -4635,7 +4656,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 2.5",
+		Text = "BUILD 2.6",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -4832,7 +4853,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v2.5",
+		Text = "v2.6",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -5799,6 +5820,16 @@ local function buildGui()
 		while not unloaded do
 			pcall(refreshPing)
 			task.wait(0.5)
+		end
+	end)
+	task.spawn(function()
+		while not unloaded do
+			local clock = os.clock()
+			for index, gradient in ipairs(COLORS.Sheens) do
+				local phase = (clock * 0.115 + index * 0.173) % 1
+				gradient.Offset = Vector2.new(-0.9 + phase * 1.8, 0)
+			end
+			RunService.Heartbeat:Wait()
 		end
 	end)
 end
