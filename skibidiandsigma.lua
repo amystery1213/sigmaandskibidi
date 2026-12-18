@@ -3216,7 +3216,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 3.2",
+		Text = "BUILD 3.3",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3613,7 +3613,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v3.2",
+		Text = "v3.3",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -5087,7 +5087,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Instant deny on damage, push-away, block hold and face.",
+			Text = "Anti-weld, teleport detect, push-away, block hold and kill deny.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5161,7 +5161,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Touch layer makes hitbox and touch checks skip your body parts.",
+			Text = "Foreign joints welded to your body get cut every tick.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5171,7 +5171,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Attach loop inside 4 studs shoves your body away every frame.",
+			Text = "Teleport-attach and glued hits trigger instant kill denial.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5181,7 +5181,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Any damage while a threat is near instantly resets to deny the kill.",
+			Text = "Burst damage and low HP also deny, normal trades pass through.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5205,7 +5205,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 3.2",
+		Text = "BUILD 3.3",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5402,7 +5402,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v3.2",
+		Text = "v3.3",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -7880,8 +7880,16 @@ end)()
 	local VirtualInputManager = game:GetService("VirtualInputManager")
 	local localPlayer = Players.LocalPlayer
 	local scanRadius = 32
-	local attachRadius = 4.5
+	local glueRadius = 3.5
+	local glueHold = 0.4
+	local attachWindow = 1.5
 	local pushSpeed = 90
+	local burstWindow = 1.0
+	local burstFraction = 0.45
+	local lowFraction = 0.12
+	local teleportJump = 10
+	local teleportRange = 6
+	local jointInterval = 0.1
 	local ghosted: any = {}
 	local watchedCharacter: any = nil
 	local characterConnections: any = {}
@@ -7890,7 +7898,11 @@ end)()
 	local guardRender: any = nil
 	local denyActive = false
 	local denyCooldown = 0
-	local lastThreatTime = 0
+	local attachUntil = 0
+	local closeTimers: any = {}
+	local damageEvents: any = {}
+	local lastPositions: any = {}
+	local lastJointScan = 0
 
 	local function sendKey(keyCode: any, pressed: boolean)
 		pcall(function()
@@ -7975,12 +7987,94 @@ end)()
 		ghosted = {}
 	end
 
+	local function cutForeignJoints(character: any, now: number)
+		if now - lastJointScan < jointInterval then
+			return
+		end
+		lastJointScan = now
+		local mine: any = {}
+		local okDesc, descendants = pcall(function()
+			return character:GetDescendants()
+		end)
+		if not okDesc or type(descendants) ~= "table" then
+			return
+		end
+		for _, descendant in ipairs(descendants) do
+			if isBasePart(descendant) then
+				mine[descendant] = true
+			end
+		end
+		for part in pairs(mine) do
+			local okConn, connected = pcall(function()
+				return part:GetConnectedParts(false)
+			end)
+			if okConn and connected then
+				for _, other in ipairs(connected) do
+					if not mine[other] then
+						local okJ, joints = pcall(function()
+							return part:GetJoints()
+						end)
+						if okJ and joints then
+							for _, joint in ipairs(joints) do
+								if (joint.Part0 == part and joint.Part1 == other) or (joint.Part1 == part and joint.Part0 == other) then
+									pcall(function()
+										joint:Destroy()
+									end)
+								end
+							end
+						end
+						local okW, welds = pcall(function()
+							return part:GetJoints()
+						end)
+						if okW and welds then
+							for _, joint in ipairs(welds) do
+								pcall(function()
+									joint:Destroy()
+								end)
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	local function updateTeleport(myPos: any, now: number)
+		local okList, list = pcall(function()
+			return Players:GetPlayers()
+		end)
+		if not okList or type(list) ~= "table" then
+			return
+		end
+		for _, other in ipairs(list) do
+			if other ~= localPlayer then
+				local oc = other.Character
+				local oroot = oc and oc:FindFirstChild("HumanoidRootPart")
+				if isBasePart(oroot) then
+					local okP, pos = pcall(function()
+						return oroot.Position
+					end)
+					if okP and pos then
+						local previous = lastPositions[other]
+						lastPositions[other] = {pos = pos, time = now}
+						if previous and now - previous.time < 0.35 then
+							local jump = (pos - previous.pos).Magnitude
+							if jump > teleportJump and (pos - myPos).Magnitude < teleportRange then
+								attachUntil = now + attachWindow
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
 	local function denyKill(humanoid: any)
 		if denyActive then
 			return
 		end
 		local now = os.clock()
-		if now - denyCooldown < 0.4 then
+		if now - denyCooldown < 0.6 then
 			return
 		end
 		denyCooldown = now
@@ -7988,7 +8082,7 @@ end)()
 		pcall(function()
 			humanoid.Health = 0
 		end)
-		task.delay(0.5, function()
+		task.delay(0.6, function()
 			denyActive = false
 		end)
 	end
@@ -8002,7 +8096,11 @@ end)()
 		characterConnections = {}
 		denyActive = false
 		denyCooldown = 0
-		lastThreatTime = 0
+		attachUntil = 0
+		closeTimers = {}
+		damageEvents = {}
+		lastPositions = {}
+		lastJointScan = 0
 		if not character then
 			return
 		end
@@ -8024,10 +8122,24 @@ end)()
 				if delta <= 0.05 then
 					return
 				end
-				if os.clock() - lastThreatTime > 1.5 then
-					return
+				local now = os.clock()
+				table.insert(damageEvents, {time = now, amount = delta})
+				for index = #damageEvents, 1, -1 do
+					if now - damageEvents[index].time > burstWindow then
+						table.remove(damageEvents, index)
+					end
 				end
-				denyKill(humanoid)
+				local total = 0
+				for _, event in ipairs(damageEvents) do
+					total = total + event.amount
+				end
+				local maxHealth = tonumber(humanoid.MaxHealth) or 100
+				local glued = now < attachUntil
+				local burst = total >= maxHealth * burstFraction
+				local danger = health <= maxHealth * lowFraction
+				if glued or burst or danger then
+					denyKill(humanoid)
+				end
 			end)
 		end)
 		if ok and connection then
@@ -8064,6 +8176,7 @@ end)()
 								if total < scanRadius and total < bestDistance then
 									bestDistance = total
 									best = {
+										player = other,
 										position = otherPos,
 										distance = total,
 										dy = delta.Y,
@@ -8079,10 +8192,34 @@ end)()
 		return best
 	end
 
-	local function pushAway(threat: any, root: any)
-		if threat.distance > attachRadius then
-			return
+	local function updateGlue(threat: any, now: number)
+		for player in pairs(closeTimers) do
+			if not threat or threat.player ~= player or threat.distance > glueRadius then
+				closeTimers[player] = nil
+			end
 		end
+		if threat and threat.distance <= glueRadius then
+			local first = closeTimers[threat.player]
+			if not first then
+				closeTimers[threat.player] = now
+			elseif now - first >= glueHold then
+				attachUntil = now + attachWindow
+			end
+		end
+	end
+
+	local function shouldPush(threat: any, now: number): boolean
+		if threat.distance < 2.5 then
+			return true
+		end
+		local first = closeTimers[threat.player]
+		if first and now - first >= 0.3 then
+			return true
+		end
+		return false
+	end
+
+	local function pushAway(threat: any, root: any)
 		local dir = -threat.flat
 		if dir.Magnitude < 0.05 then
 			dir = Vector3.new(1, 0, 0)
@@ -8113,6 +8250,10 @@ end)()
 		end
 		characterConnections = {}
 		denyActive = false
+		attachUntil = 0
+		closeTimers = {}
+		damageEvents = {}
+		lastPositions = {}
 	end
 
 	local okRender, renderSignal = pcall(function()
@@ -8156,13 +8297,18 @@ end)()
 				releaseBlock()
 				return
 			end
+			local now = os.clock()
+			pcall(cutForeignJoints, character, now)
+			updateTeleport(myPos, now)
 			local threat = scanThreat(character, myPos)
+			updateGlue(threat, now)
 			if not threat then
 				releaseBlock()
 				return
 			end
-			lastThreatTime = os.clock()
-			pushAway(threat, root)
+			if shouldPush(threat, now) then
+				pushAway(threat, root)
+			end
 			if threat.distance < 16 then
 				faceThreat(threat, root, myPos)
 				if not blockSent then
