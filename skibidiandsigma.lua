@@ -3216,7 +3216,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 3.3",
+		Text = "BUILD 3.4",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3613,7 +3613,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v3.3",
+		Text = "v3.4",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -5077,7 +5077,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Kill denial, auto-push and block against 0-ping attach loops.",
+			Text = "Full-stack guard against 0-ping attach, fling and forced states.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Muted,
@@ -5087,7 +5087,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Anti-weld, teleport detect, push-away, block hold and kill deny.",
+			Text = "Joint cut, teleport catch, ownership reclaim and kill deny.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5161,7 +5161,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Foreign joints welded to your body get cut every tick.",
+			Text = "Foreign joints, movers and tools get cut on the spot.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5181,7 +5181,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Burst damage and low HP also deny, normal trades pass through.",
+			Text = "Anchor, platform-stand, fling and void falls get corrected.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5205,7 +5205,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 3.3",
+		Text = "BUILD 3.4",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5402,7 +5402,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v3.3",
+		Text = "v3.4",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -7890,6 +7890,13 @@ end)()
 	local teleportJump = 10
 	local teleportRange = 6
 	local jointInterval = 0.1
+	local constraintInterval = 0.3
+	local ownerInterval = 0.2
+	local safeInterval = 1.0
+	local graceTime = 1.0
+	local spawnThreatRadius = 10
+	local voidLimit = -100
+	local flingLimit = 60
 	local ghosted: any = {}
 	local watchedCharacter: any = nil
 	local characterConnections: any = {}
@@ -7903,6 +7910,12 @@ end)()
 	local damageEvents: any = {}
 	local lastPositions: any = {}
 	local lastJointScan = 0
+	local lastConstraintScan = 0
+	local lastOwnerClaim = 0
+	local lastSafeScan = 0
+	local safePosition: any = nil
+	local ownParts: any = {}
+	local bindTime = 0
 
 	local function sendKey(keyCode: any, pressed: boolean)
 		pcall(function()
@@ -7925,6 +7938,20 @@ end)()
 			return value:IsA("BasePart")
 		end)
 		return ok and result == true
+	end
+
+	local function underAccessory(value: any): boolean
+		local node: any = value
+		while node do
+			local ok, isAcc = pcall(function()
+				return node:IsA("Accessory")
+			end)
+			if ok and isAcc then
+				return true
+			end
+			node = node.Parent
+		end
+		return false
 	end
 
 	local function underTool(character: any, part: any): boolean
@@ -8016,18 +8043,6 @@ end)()
 						end)
 						if okJ and joints then
 							for _, joint in ipairs(joints) do
-								if (joint.Part0 == part and joint.Part1 == other) or (joint.Part1 == part and joint.Part0 == other) then
-									pcall(function()
-										joint:Destroy()
-									end)
-								end
-							end
-						end
-						local okW, welds = pcall(function()
-							return part:GetJoints()
-						end)
-						if okW and welds then
-							for _, joint in ipairs(welds) do
 								pcall(function()
 									joint:Destroy()
 								end)
@@ -8036,6 +8051,86 @@ end)()
 					end
 				end
 			end
+		end
+	end
+
+	local function cutForeignConstraints(character: any, now: number)
+		if now - lastConstraintScan < constraintInterval then
+			return
+		end
+		lastConstraintScan = now
+		local okDesc, descendants = pcall(function()
+			return character:GetDescendants()
+		end)
+		if not okDesc or type(descendants) ~= "table" then
+			return
+		end
+		local mine: any = {}
+		for _, descendant in ipairs(descendants) do
+			if isBasePart(descendant) then
+				mine[descendant] = true
+			end
+		end
+		local roots = {character, workspace}
+		for _, root in ipairs(roots) do
+			local okList, list = pcall(function()
+				return root:GetDescendants()
+			end)
+			if okList and type(list) == "table" then
+				for _, item in ipairs(list) do
+					local okC, isConstraint = pcall(function()
+						return item:IsA("Constraint") or item:IsA("BodyMover")
+					end)
+					if okC and isConstraint then
+						local att0 = item.Attachment0
+						local att1 = item.Attachment1
+						local part0 = att0 and att0.Parent
+						local part1 = att1 and att1.Parent
+						local inside0 = part0 and mine[part0] == true
+						local inside1 = part1 and mine[part1] == true
+						if inside0 ~= inside1 then
+							pcall(function()
+								item:Destroy()
+							end)
+						end
+					end
+				end
+			end
+		end
+	end
+
+	local function onDescendantAdded(descendant: any)
+		if guardStopped or unloaded then
+			return
+		end
+		if EXTRA.guardEnabled ~= true then
+			return
+		end
+		if os.clock() - bindTime < graceTime then
+			return
+		end
+		local ok, isForeign = pcall(function()
+			if descendant:IsA("JointInstance") then
+				return true
+			end
+			if descendant:IsA("Constraint") then
+				return true
+			end
+			if descendant:IsA("BodyMover") then
+				return true
+			end
+			if descendant:IsA("Tool") then
+				return true
+			end
+			if descendant:IsA("BasePart") and not underAccessory(descendant) then
+				return ownParts[descendant] ~= true
+			end
+			return false
+		end)
+		if ok and isForeign then
+			pcall(function()
+				descendant:Destroy()
+			end)
 		end
 	end
 
@@ -8063,6 +8158,106 @@ end)()
 								attachUntil = now + attachWindow
 							end
 						end
+					end
+				end
+			end
+		end
+	end
+
+	local function claimOwnership(root: any, now: number)
+		if now - lastOwnerClaim < ownerInterval then
+			return
+		end
+		lastOwnerClaim = now
+		pcall(function()
+			if not root.Anchored then
+				root:SetNetworkOwner(localPlayer)
+			end
+		end)
+	end
+
+	local function releaseAnchor(root: any)
+		pcall(function()
+			if root.Anchored then
+				root.Anchored = false
+			end
+		end)
+	end
+
+	local function clearForcedStates(humanoid: any)
+		pcall(function()
+			if humanoid.PlatformStand then
+				humanoid.PlatformStand = false
+			end
+		end)
+		pcall(function()
+			if humanoid.Sit then
+				humanoid.Sit = false
+			end
+		end)
+	end
+
+	local function killFling(root: any)
+		pcall(function()
+			local angular = root.AssemblyAngularVelocity
+			if angular.Magnitude > flingLimit then
+				root.AssemblyAngularVelocity = Vector3.zero
+			end
+		end)
+	end
+
+	local function trackSafePosition(root: any, now: number)
+		if now - lastSafeScan < safeInterval then
+			return
+		end
+		lastSafeScan = now
+		pcall(function()
+			local position = root.Position
+			if position.Y > voidLimit then
+				safePosition = position
+			end
+		end)
+	end
+
+	local function rescueFromVoid(root: any)
+		if not safePosition then
+			return
+		end
+		pcall(function()
+			if root.Position.Y < voidLimit then
+				root.CFrame = CFrame.new(safePosition)
+			end
+		end)
+	end
+
+	local function preArmSpawn(character: any)
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if not isBasePart(root) then
+			return
+		end
+		local okP, myPos = pcall(function()
+			return root.Position
+		end)
+		if not okP or not myPos then
+			return
+		end
+		local okList, list = pcall(function()
+			return Players:GetPlayers()
+		end)
+		if not okList or type(list) ~= "table" then
+			return
+		end
+		for _, other in ipairs(list) do
+			if other ~= localPlayer then
+				local oc = other.Character
+				local oroot = oc and oc:FindFirstChild("HumanoidRootPart")
+				if isBasePart(oroot) then
+					local okO, otherPos = pcall(function()
+						return oroot.Position
+					end)
+					if okO and otherPos and (otherPos - myPos).Magnitude < spawnThreatRadius then
+						attachUntil = os.clock() + attachWindow
+						return
 					end
 				end
 			end
@@ -8101,6 +8296,12 @@ end)()
 		damageEvents = {}
 		lastPositions = {}
 		lastJointScan = 0
+		lastConstraintScan = 0
+		lastOwnerClaim = 0
+		lastSafeScan = 0
+		safePosition = nil
+		ownParts = {}
+		bindTime = os.clock()
 		if not character then
 			return
 		end
@@ -8108,6 +8309,23 @@ end)()
 		if not humanoid then
 			return
 		end
+		local okDesc, descendants = pcall(function()
+			return character:GetDescendants()
+		end)
+		if okDesc and type(descendants) == "table" then
+			for _, descendant in ipairs(descendants) do
+				if isBasePart(descendant) then
+					ownParts[descendant] = true
+				end
+			end
+		end
+		local okAdded, addedSignal = pcall(function()
+			return character.DescendantAdded:Connect(onDescendantAdded)
+		end)
+		if okAdded and addedSignal then
+			table.insert(characterConnections, addedSignal)
+		end
+		preArmSpawn(character)
 		local previous = tonumber(humanoid.Health) or 100
 		local ok, connection = pcall(function()
 			return humanoid.HealthChanged:Connect(function(health: number)
@@ -8254,6 +8472,8 @@ end)()
 		closeTimers = {}
 		damageEvents = {}
 		lastPositions = {}
+		ownParts = {}
+		safePosition = nil
 	end
 
 	local okRender, renderSignal = pcall(function()
@@ -8289,7 +8509,16 @@ end)()
 				releaseBlock()
 				return
 			end
+			local now = os.clock()
 			pcall(ghostCharacter, character)
+			pcall(cutForeignJoints, character, now)
+			pcall(cutForeignConstraints, character, now)
+			pcall(claimOwnership, root, now)
+			pcall(releaseAnchor, root)
+			pcall(clearForcedStates, humanoid)
+			pcall(killFling, root)
+			pcall(trackSafePosition, root, now)
+			pcall(rescueFromVoid, root)
 			local okPos, myPos = pcall(function()
 				return root.Position
 			end)
@@ -8297,8 +8526,6 @@ end)()
 				releaseBlock()
 				return
 			end
-			local now = os.clock()
-			pcall(cutForeignJoints, character, now)
 			updateTeleport(myPos, now)
 			local threat = scanThreat(character, myPos)
 			updateGlue(threat, now)
