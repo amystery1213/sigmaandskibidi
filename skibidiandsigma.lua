@@ -3216,7 +3216,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 3.1",
+		Text = "BUILD 3.2",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3613,7 +3613,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v3.1",
+		Text = "v3.2",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -5077,7 +5077,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Auto-evades hitbox attach, invis and auto-attack scripts.",
+			Text = "Kill denial, auto-push and block against 0-ping attach loops.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Muted,
@@ -5087,7 +5087,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Ghost layer, auto-block, evade dashes and kill denial.",
+			Text = "Instant deny on damage, push-away, block hold and face.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5171,7 +5171,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Guard-break and vertical tells trigger a native side or back dash.",
+			Text = "Attach loop inside 4 studs shoves your body away every frame.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5181,7 +5181,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Burst damage at low health resets to deny the kill even while AFK.",
+			Text = "Any damage while a threat is near instantly resets to deny the kill.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5205,7 +5205,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 3.1",
+		Text = "BUILD 3.2",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5402,7 +5402,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v3.1",
+		Text = "v3.2",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -7879,20 +7879,18 @@ end)()
 	local RunService = game:GetService("RunService")
 	local VirtualInputManager = game:GetService("VirtualInputManager")
 	local localPlayer = Players.LocalPlayer
-	local scanRadius = 28
-	local verticalLimit = 5
+	local scanRadius = 32
+	local attachRadius = 4.5
+	local pushSpeed = 90
 	local ghosted: any = {}
 	local watchedCharacter: any = nil
 	local characterConnections: any = {}
 	local blockSent = false
-	local lastSideDash = 0
-	local lastBackDash = 0
-	local lastEvade = 0
-	local damageEvents: any = {}
-	local burstUntil = 0
-	local resetSent = false
 	local guardStopped = false
 	local guardRender: any = nil
+	local denyActive = false
+	local denyCooldown = 0
+	local lastThreatTime = 0
 
 	local function sendKey(keyCode: any, pressed: boolean)
 		pcall(function()
@@ -7905,18 +7903,6 @@ end)()
 			blockSent = false
 			sendKey(Enum.KeyCode.F, false)
 		end
-	end
-
-	local function dashCombo(dirKey: any, holdTime: number)
-		releaseBlock()
-		sendKey(dirKey, true)
-		task.delay(0.03, function()
-			sendKey(Enum.KeyCode.Q, true)
-			task.delay(math.max(0.05, holdTime), function()
-				sendKey(Enum.KeyCode.Q, false)
-				sendKey(dirKey, false)
-			end)
-		end)
 	end
 
 	local function isBasePart(value: any): boolean
@@ -7989,6 +7975,24 @@ end)()
 		ghosted = {}
 	end
 
+	local function denyKill(humanoid: any)
+		if denyActive then
+			return
+		end
+		local now = os.clock()
+		if now - denyCooldown < 0.4 then
+			return
+		end
+		denyCooldown = now
+		denyActive = true
+		pcall(function()
+			humanoid.Health = 0
+		end)
+		task.delay(0.5, function()
+			denyActive = false
+		end)
+	end
+
 	local function bindCharacter(character: any)
 		for _, connection in ipairs(characterConnections) do
 			pcall(function()
@@ -7996,9 +8000,9 @@ end)()
 			end)
 		end
 		characterConnections = {}
-		damageEvents = {}
-		burstUntil = 0
-		resetSent = false
+		denyActive = false
+		denyCooldown = 0
+		lastThreatTime = 0
 		if not character then
 			return
 		end
@@ -8012,39 +8016,18 @@ end)()
 				if guardStopped or unloaded then
 					return
 				end
-				if EXTRA.guardEnabled ~= true then
-					previous = health
-					return
-				end
 				local delta = previous - health
 				previous = health
-				if delta <= 0.5 then
+				if EXTRA.guardEnabled ~= true then
 					return
 				end
-				local maxHealth = tonumber(humanoid.MaxHealth) or 100
-				local threshold = math.max(16, maxHealth * 0.16)
-				local now = os.clock()
-				table.insert(damageEvents, {time = now, amount = delta})
-				for index = #damageEvents, 1, -1 do
-					if now - damageEvents[index].time > 1.0 then
-						table.remove(damageEvents, index)
-					end
+				if delta <= 0.05 then
+					return
 				end
-				local total = 0
-				for _, item in ipairs(damageEvents) do
-					total = total + item.amount
+				if os.clock() - lastThreatTime > 1.5 then
+					return
 				end
-				if total >= threshold then
-					burstUntil = now + 1.4
-				end
-				if health > 0 and not resetSent then
-					if health <= maxHealth * 0.1 or (total >= threshold and health <= maxHealth * 0.35) then
-						resetSent = true
-						pcall(function()
-							humanoid.Health = 0
-						end)
-					end
-				end
+				denyKill(humanoid)
 			end)
 		end)
 		if ok and connection then
@@ -8054,7 +8037,7 @@ end)()
 
 	local function scanThreat(character: any, myPos: any): any
 		local best: any = nil
-		local bestScore = 0
+		local bestDistance = math.huge
 		local okList, list = pcall(function()
 			return Players:GetPlayers()
 		end)
@@ -8076,41 +8059,16 @@ end)()
 								return oroot.Position
 							end)
 							if okP and otherPos then
-								local delta = myPos - otherPos
-								local flat = Vector3.new(delta.X, 0, delta.Z)
-								local distance = flat.Magnitude
-								local totalDistance = delta.Magnitude
-								if totalDistance > 0.5 and totalDistance < scanRadius then
-									local look = oroot.CFrame.LookVector
-									local lookFlat = Vector3.new(look.X, 0, look.Z)
-									local facing = 0
-									if distance > 0.1 and lookFlat.Magnitude > 0.01 then
-										facing = lookFlat.Unit:Dot(flat.Unit)
-									end
-									local okSpeed, speed = pcall(function()
-										return ohum.WalkSpeed
-									end)
-									local okMove, move = pcall(function()
-										return ohum.MoveDirection
-									end)
-									local moving = okMove and move ~= nil and move.Magnitude > 0.1
-									local stance = (not moving) and ((okSpeed and (tonumber(speed) or 16) <= 3) or false)
-									local dy = otherPos.Y - myPos.Y
-									local close = totalDistance < 9
-									if facing > 0.1 or close then
-										local score = (scanRadius - totalDistance) + math.max(0, facing) * 14 + (stance and 18 or 0)
-										if score > bestScore then
-											bestScore = score
-											best = {
-												position = otherPos,
-												distance = distance,
-												totalDistance = totalDistance,
-												facing = facing,
-												dy = dy,
-												stance = stance,
-											}
-										end
-									end
+								local delta = otherPos - myPos
+								local total = delta.Magnitude
+								if total < scanRadius and total < bestDistance then
+									bestDistance = total
+									best = {
+										position = otherPos,
+										distance = total,
+										dy = delta.Y,
+										flat = Vector3.new(delta.X, 0, delta.Z),
+									}
 								end
 							end
 						end
@@ -8121,56 +8079,28 @@ end)()
 		return best
 	end
 
-	local function evadeFrom(threat: any, camera: any, myPos: any): boolean
-		local now = os.clock()
-		local dx = threat.position.X - myPos.X
-		local dz = threat.position.Z - myPos.Z
-		local length = math.sqrt(dx * dx + dz * dz)
-		if length < 0.1 then
-			dx = 1
-			dz = 0
-			length = 1
+	local function pushAway(threat: any, root: any)
+		if threat.distance > attachRadius then
+			return
 		end
-		local awayX = -dx / length
-		local awayZ = -dz / length
-		local rightX = 1
-		local rightZ = 0
-		if camera then
-			pcall(function()
-				local look = camera.CFrame.LookVector
-				local flatX = look.X
-				local flatZ = look.Z
-				local magnitude = math.sqrt(flatX * flatX + flatZ * flatZ)
-				if magnitude > 0.05 then
-					rightX = -flatZ / magnitude
-					rightZ = flatX / magnitude
-				end
-			end)
+		local dir = -threat.flat
+		if dir.Magnitude < 0.05 then
+			dir = Vector3.new(1, 0, 0)
 		end
-		local sideDot = rightX * awayX + rightZ * awayZ
-		local key = sideDot >= 0 and Enum.KeyCode.D or Enum.KeyCode.A
-		if math.random() < 0.22 then
-			key = key == Enum.KeyCode.A and Enum.KeyCode.D or Enum.KeyCode.A
-		end
-		if now - lastBackDash >= 5.15 and math.random() < 0.35 then
-			lastBackDash = now
-			lastEvade = now
-			dashCombo(Enum.KeyCode.S, 0.09)
-			return true
-		end
-		if now - lastSideDash >= 2.15 then
-			lastSideDash = now
-			lastEvade = now
-			dashCombo(key, 0.09)
-			return true
-		end
-		if now - lastBackDash >= 5.15 then
-			lastBackDash = now
-			lastEvade = now
-			dashCombo(Enum.KeyCode.S, 0.09)
-			return true
-		end
-		return false
+		dir = dir.Unit
+		pcall(function()
+			if root.Anchored then
+				return
+			end
+			local velocity = root.AssemblyLinearVelocity
+			root.AssemblyLinearVelocity = Vector3.new(dir.X * pushSpeed, math.max(velocity.Y, 0), dir.Z * pushSpeed)
+		end)
+	end
+
+	local function faceThreat(threat: any, root: any, myPos: any)
+		pcall(function()
+			root.CFrame = CFrame.lookAt(myPos, Vector3.new(threat.position.X, myPos.Y, threat.position.Z))
+		end)
 	end
 
 	local function stopGuard()
@@ -8182,8 +8112,7 @@ end)()
 			end)
 		end
 		characterConnections = {}
-		damageEvents = {}
-		burstUntil = 0
+		denyActive = false
 	end
 
 	local okRender, renderSignal = pcall(function()
@@ -8201,8 +8130,6 @@ end)()
 				watchedCharacter = character
 				bindCharacter(character)
 				releaseBlock()
-				damageEvents = {}
-				burstUntil = 0
 			end
 			if not character then
 				releaseBlock()
@@ -8234,48 +8161,10 @@ end)()
 				releaseBlock()
 				return
 			end
-			local now = os.clock()
-			local closeEnough = threat.totalDistance < 21 or (threat.distance < 16 and math.abs(threat.dy) < 9)
-			if not closeEnough then
-				releaseBlock()
-				return
-			end
-			local okState, state = pcall(function()
-				return humanoid:GetState()
-			end)
-			local ragdolled = okState and (state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.PlatformStanding or state == Enum.HumanoidStateType.FallingDown)
-			if ragdolled and threat.totalDistance < 18 and now - lastEvade >= 0.4 then
-				lastEvade = now
-				if now - lastSideDash >= 2.15 then
-					lastSideDash = now
-					local key = math.random() < 0.5 and Enum.KeyCode.A or Enum.KeyCode.D
-					dashCombo(key, 0.09)
-				elseif now - lastBackDash >= 5.15 then
-					lastBackDash = now
-					dashCombo(Enum.KeyCode.S, 0.09)
-				end
-				return
-			end
-			local vertical = math.abs(threat.dy) > verticalLimit
-			local guardBreakTell = threat.stance and threat.distance < 11.5 and threat.facing > 0.2
-			local burst = now < burstUntil
-			if (burst or vertical or guardBreakTell) and now - lastEvade >= 0.6 then
-				local evaded = evadeFrom(threat, workspace.CurrentCamera, myPos)
-				if evaded then
-					if vertical then
-						pcall(function()
-							humanoid.Jump = true
-						end)
-					end
-					return
-				end
-			end
-			if threat.distance < 18 and math.abs(threat.dy) < 9 and not ragdolled then
-				pcall(function()
-					root.CFrame = CFrame.lookAt(myPos, Vector3.new(threat.position.X, myPos.Y, threat.position.Z))
-				end)
-			end
-			if threat.distance < 16.5 or threat.totalDistance < 12 then
+			lastThreatTime = os.clock()
+			pushAway(threat, root)
+			if threat.distance < 16 then
+				faceThreat(threat, root, myPos)
 				if not blockSent then
 					blockSent = true
 					sendKey(Enum.KeyCode.F, true)
