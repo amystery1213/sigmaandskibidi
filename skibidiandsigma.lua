@@ -3216,7 +3216,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 3.4",
+		Text = "BUILD 3.5",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3613,7 +3613,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v3.4",
+		Text = "v3.5",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -5077,7 +5077,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Full-stack guard against 0-ping attach, fling and forced states.",
+			Text = "Predictive guard against 0-ping attach, fling and forced states.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Muted,
@@ -5087,7 +5087,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Joint cut, teleport catch, ownership reclaim and kill deny.",
+			Text = "Swing read, joint cut, ownership reclaim and kill deny.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5161,7 +5161,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Foreign joints, movers and tools get cut on the spot.",
+			Text = "Enemy swings and tool equips arm the deny before damage lands.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5171,7 +5171,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Teleport-attach and glued hits trigger instant kill denial.",
+			Text = "Foreign joints, movers and tools get cut on the spot.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5181,7 +5181,7 @@ local function buildGui()
 			Parent = guardCard,
 		})
 		makeLabel({
-			Text = "Anchor, platform-stand, fling and void falls get corrected.",
+			Text = "Tampered speed, anchor, ragdoll and void falls get corrected.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5205,7 +5205,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 3.4",
+		Text = "BUILD 3.5",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5402,7 +5402,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v3.4",
+		Text = "v3.5",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -7897,6 +7897,8 @@ end)()
 	local spawnThreatRadius = 10
 	local voidLimit = -100
 	local flingLimit = 60
+	local attackRange = 16
+	local shortAnimTime = 2.5
 	local ghosted: any = {}
 	local watchedCharacter: any = nil
 	local characterConnections: any = {}
@@ -7916,6 +7918,12 @@ end)()
 	local safePosition: any = nil
 	local ownParts: any = {}
 	local bindTime = 0
+	local baseWalkSpeed: any = nil
+	local baseJumpPower: any = nil
+	local baseJumpHeight: any = nil
+	local playerWatch: any = {}
+	local playerAddedSignal: any = nil
+	local playerRemovedSignal: any = nil
 
 	local function sendKey(keyCode: any, pressed: boolean)
 		pcall(function()
@@ -8230,6 +8238,33 @@ end)()
 		end)
 	end
 
+	local function restoreMovement(humanoid: any)
+		pcall(function()
+			if baseWalkSpeed and humanoid.WalkSpeed ~= baseWalkSpeed then
+				humanoid.WalkSpeed = baseWalkSpeed
+			end
+		end)
+		pcall(function()
+			if baseJumpPower and humanoid.JumpPower ~= baseJumpPower then
+				humanoid.JumpPower = baseJumpPower
+			end
+		end)
+		pcall(function()
+			if baseJumpHeight and humanoid.JumpHeight ~= baseJumpHeight then
+				humanoid.JumpHeight = baseJumpHeight
+			end
+		end)
+	end
+
+	local function forceGetUp(humanoid: any)
+		pcall(function()
+			local state = humanoid:GetState()
+			if state == Enum.HumanoidStateType.FallingDown or state == Enum.HumanoidStateType.Ragdoll then
+				humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end
+		end)
+	end
+
 	local function preArmSpawn(character: any)
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if not isBasePart(root) then
@@ -8261,6 +8296,240 @@ end)()
 					end
 				end
 			end
+		end
+	end
+
+	local function myPlayingAnimations(): any
+		local set: any = {}
+		local character = localPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+		if not animator then
+			return set
+		end
+		local ok, tracks = pcall(function()
+			return animator:GetPlayingAnimationTracks()
+		end)
+		if not ok or type(tracks) ~= "table" then
+			return set
+		end
+		for _, track in ipairs(tracks) do
+			local okA, anim = pcall(function()
+				return track.Animation
+			end)
+			if okA and anim then
+				set[anim.AnimationId] = true
+			end
+		end
+		return set
+	end
+
+	local function armFrom(other: any, push: boolean)
+		if guardStopped or unloaded then
+			return
+		end
+		if EXTRA.guardEnabled ~= true then
+			return
+		end
+		local character = localPlayer.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local oc = other.Character
+		local oroot = oc and oc:FindFirstChild("HumanoidRootPart")
+		if not isBasePart(root) or not isBasePart(oroot) then
+			return
+		end
+		local okP, myPos = pcall(function()
+			return root.Position
+		end)
+		local okO, otherPos = pcall(function()
+			return oroot.Position
+		end)
+		if not okP or not okO then
+			return
+		end
+		local delta = otherPos - myPos
+		local distance = delta.Magnitude
+		if distance > attackRange then
+			return
+		end
+		attachUntil = os.clock() + attachWindow
+		if not push then
+			return
+		end
+		local flat = Vector3.new(delta.X, 0, delta.Z)
+		if flat.Magnitude > 0.05 then
+			local dir = -flat.Unit
+			pcall(function()
+				if root.Anchored then
+					return
+				end
+				root.AssemblyLinearVelocity = Vector3.new(dir.X * pushSpeed, 0, dir.Z * pushSpeed)
+			end)
+		end
+		if not blockSent then
+			blockSent = true
+			sendKey(Enum.KeyCode.F, true)
+		end
+	end
+
+	local function unwatchPlayer(other: any)
+		local connections = playerWatch[other]
+		if not connections then
+			return
+		end
+		for _, connection in ipairs(connections) do
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+		playerWatch[other] = nil
+	end
+
+	local function watchPlayer(other: any)
+		unwatchPlayer(other)
+		local connections: any = {}
+		local function bindCharacter(character: any)
+			if guardStopped or unloaded then
+				return
+			end
+			local humanoid = character:FindFirstChildOfClass("Humanoid")
+			if not humanoid then
+				return
+			end
+			local animator = humanoid:FindFirstChildOfClass("Animator")
+			if animator then
+				local okAnim, animSignal = pcall(function()
+					return animator.AnimationPlayed:Connect(function(track: any)
+						if guardStopped or unloaded or EXTRA.guardEnabled ~= true then
+							return
+						end
+						local okA, anim = pcall(function()
+							return track.Animation
+						end)
+						if not okA or not anim then
+							return
+						end
+						local okL, length = pcall(function()
+							return anim.Length
+						end)
+						if okL and tonumber(length) and tonumber(length) > shortAnimTime then
+							return
+						end
+						local mine = myPlayingAnimations()
+						if mine[anim.AnimationId] then
+							return
+						end
+						armFrom(other, false)
+					end)
+				end)
+				if okAnim and animSignal then
+					table.insert(connections, animSignal)
+				end
+			else
+				task.delay(0.5, function()
+					if guardStopped or unloaded then
+						return
+					end
+					local retryAnimator = humanoid:FindFirstChildOfClass("Animator")
+					if retryAnimator then
+						local okRetry, retrySignal = pcall(function()
+							return retryAnimator.AnimationPlayed:Connect(function(track: any)
+								if guardStopped or unloaded or EXTRA.guardEnabled ~= true then
+									return
+								end
+								local okA, anim = pcall(function()
+									return track.Animation
+								end)
+								if not okA or not anim then
+									return
+								end
+								local okL, length = pcall(function()
+									return anim.Length
+								end)
+								if okL and tonumber(length) and tonumber(length) > shortAnimTime then
+									return
+								end
+								local mine = myPlayingAnimations()
+								if mine[anim.AnimationId] then
+									return
+								end
+								armFrom(other, false)
+							end)
+						end)
+						if okRetry and retrySignal then
+							table.insert(connections, retrySignal)
+						end
+					end
+				end)
+			end
+			local okTool, toolSignal = pcall(function()
+				return character.ChildAdded:Connect(function(child: any)
+					if guardStopped or unloaded or EXTRA.guardEnabled ~= true then
+						return
+					end
+					local okIsTool, isTool = pcall(function()
+						return child:IsA("Tool")
+					end)
+					if okIsTool and isTool then
+						armFrom(other, true)
+					end
+				end)
+			end)
+			if okTool and toolSignal then
+				table.insert(connections, toolSignal)
+			end
+		end
+		local character = other.Character
+		if character then
+			bindCharacter(character)
+		end
+		local okChar, charSignal = pcall(function()
+			return other.CharacterAdded:Connect(function(character: any)
+				task.wait(0.2)
+				bindCharacter(character)
+			end)
+		end)
+		if okChar and charSignal then
+			table.insert(connections, charSignal)
+		end
+		playerWatch[other] = connections
+	end
+
+	local function unwatchAll()
+		for other in pairs(playerWatch) do
+			unwatchPlayer(other)
+		end
+		playerWatch = {}
+	end
+
+	local function watchAll()
+		local okList, list = pcall(function()
+			return Players:GetPlayers()
+		end)
+		if okList and type(list) == "table" then
+			for _, other in ipairs(list) do
+				if other ~= localPlayer then
+					watchPlayer(other)
+				end
+			end
+		end
+		local okAdded, addedSignal = pcall(function()
+			return Players.PlayerAdded:Connect(function(other: any)
+				if other ~= localPlayer then
+					watchPlayer(other)
+				end
+			end)
+		end)
+		if okAdded and addedSignal then
+			playerAddedSignal = addedSignal
+		end
+		local okRemoved, removedSignal = pcall(function()
+			return Players.PlayerRemoving:Connect(function(other: any)
+				unwatchPlayer(other)
+			end)
+		end)
+		if okRemoved and removedSignal then
+			playerRemovedSignal = removedSignal
 		end
 	end
 
@@ -8301,6 +8570,9 @@ end)()
 		lastSafeScan = 0
 		safePosition = nil
 		ownParts = {}
+		baseWalkSpeed = nil
+		baseJumpPower = nil
+		baseJumpHeight = nil
 		bindTime = os.clock()
 		if not character then
 			return
@@ -8309,6 +8581,9 @@ end)()
 		if not humanoid then
 			return
 		end
+		baseWalkSpeed = humanoid.WalkSpeed
+		baseJumpPower = humanoid.JumpPower
+		baseJumpHeight = humanoid.JumpHeight
 		local okDesc, descendants = pcall(function()
 			return character:GetDescendants()
 		end)
@@ -8474,6 +8749,19 @@ end)()
 		lastPositions = {}
 		ownParts = {}
 		safePosition = nil
+		unwatchAll()
+		if playerAddedSignal then
+			pcall(function()
+				playerAddedSignal:Disconnect()
+			end)
+			playerAddedSignal = nil
+		end
+		if playerRemovedSignal then
+			pcall(function()
+				playerRemovedSignal:Disconnect()
+			end)
+			playerRemovedSignal = nil
+		end
 	end
 
 	local okRender, renderSignal = pcall(function()
@@ -8519,6 +8807,8 @@ end)()
 			pcall(killFling, root)
 			pcall(trackSafePosition, root, now)
 			pcall(rescueFromVoid, root)
+			pcall(restoreMovement, humanoid)
+			pcall(forceGetUp, humanoid)
 			local okPos, myPos = pcall(function()
 				return root.Position
 			end)
@@ -8536,7 +8826,7 @@ end)()
 			if shouldPush(threat, now) then
 				pushAway(threat, root)
 			end
-			if threat.distance < 16 then
+			if threat.distance < attackRange then
 				faceThreat(threat, root, myPos)
 				if not blockSent then
 					blockSent = true
@@ -8555,6 +8845,8 @@ end)()
 		EXTRA.guardEnabled = enabled == true
 		if EXTRA.guardEnabled ~= true then
 			stopGuard()
+		else
+			watchAll()
 		end
 		pcall(function()
 			EXTRA.refresh(EXTRA.stats())
@@ -8578,6 +8870,10 @@ end)()
 		if type(previousDestroy) == "function" then
 			pcall(previousDestroy)
 		end
+	end
+
+	if EXTRA.guardEnabled == true then
+		watchAll()
 	end
 
 	task.spawn(function()
