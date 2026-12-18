@@ -2022,6 +2022,7 @@ local COLORS = {
 	SurfaceHi = Color3.fromRGB(21, 23, 30),
 	SurfaceTop = Color3.fromRGB(28, 31, 40),
 	Panel = Color3.fromRGB(16, 18, 24),
+	PanelTint = Color3.fromRGB(23, 15, 19),
 	PanelHover = Color3.fromRGB(26, 29, 37),
 	Raised = Color3.fromRGB(24, 27, 34),
 	RaisedHover = Color3.fromRGB(34, 37, 47),
@@ -2443,7 +2444,7 @@ local function buildGui()
 
 	local function makePanel(parent: any, x: any, y: any, w: any, h: any, tinted: any, radius: any)
 		local frame = makeInstance("Frame", {
-			BackgroundColor3 = COLORS.Surface,
+			BackgroundColor3 = tinted and COLORS.PanelTint or COLORS.Surface,
 			BorderSizePixel = 0,
 			Position = UDim2.fromOffset(x, y),
 			Size = UDim2.fromOffset(w, h),
@@ -2452,62 +2453,10 @@ local function buildGui()
 		})
 		rounded(frame, radius or 8)
 		stroked(frame, COLORS.StrokeSoft, 1)
-		if tinted then
-			local grad = makeGradient(frame, Color3.fromRGB(38, 16, 22), COLORS.Surface, 90)
-			grad.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.05),
-				NumberSequenceKeypoint.new(0.55, 0.72),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-		else
-			local grad = makeGradient(frame, COLORS.SurfaceTop, COLORS.Surface, 90)
-			grad.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.5),
-				NumberSequenceKeypoint.new(0.4, 0.88),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-		end
-		makeInstance("Frame", {
-			BackgroundColor3 = COLORS.SurfaceTop,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(14, 0),
-			Size = UDim2.new(1, -28, 0, 1),
-			ZIndex = 2,
-			Parent = frame,
-		})
 		return frame
 	end
 
-	local function makeSlashes(parent: any, x: any, y: any, scale: any, zIndex: any)
-		local lengths = {46, 30, 18}
-		for i = 1, 3 do
-			local bar = makeInstance("Frame", {
-				BackgroundColor3 = COLORS.Accent,
-				BorderSizePixel = 0,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(x + (i - 1) * 9 * scale, y),
-				Size = UDim2.fromOffset(math.max(2, math.floor(4 * scale)), math.floor(lengths[i] * scale)),
-				Rotation = 28,
-				BackgroundTransparency = 0.58 + i * 0.1,
-				ZIndex = zIndex or 1,
-				Parent = parent,
-			})
-			rounded(bar, 1)
-		end
-	end
-
 	local function makeKeycap(parent: any, x: any, y: any, w: any, h: any, fontSize: any)
-		local shadow = makeInstance("Frame", {
-			Name = "KeyShadow",
-			BackgroundColor3 = COLORS.BaseDeep,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(x, y + 4),
-			Size = UDim2.fromOffset(w, h),
-			ZIndex = 4,
-			Parent = parent,
-		})
-		rounded(shadow, 7)
-		stroked(shadow, COLORS.StrokeSoft, 1)
 		local button = makeButton({
 			Text = "",
 			BackgroundColor3 = COLORS.Raised,
@@ -2516,16 +2465,8 @@ local function buildGui()
 			ZIndex = 5,
 			Parent = parent,
 		})
-		rounded(button, 7)
+		rounded(button, 6)
 		local stroke = stroked(button, COLORS.Stroke, 1)
-		makeInstance("Frame", {
-			BackgroundColor3 = COLORS.SurfaceTop,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(6, 2),
-			Size = UDim2.new(1, -12, 0, 1),
-			ZIndex = 6,
-			Parent = button,
-		})
 		local label = makeLabel({
 			Text = "",
 			Font = FONT_HEAD,
@@ -2553,7 +2494,7 @@ local function buildGui()
 		rounded(tick, 1)
 		makeGradient(tick, COLORS.AccentHover, COLORS.AccentDeep, 90)
 		makeLabel({
-			Text = index .. " // " .. subtitle,
+			Text = index .. "  " .. subtitle,
 			Font = FONT_BOLD,
 			TextSize = 9,
 			TextColor3 = COLORS.AccentSoft,
@@ -2618,7 +2559,6 @@ local function buildGui()
 		ZIndex = 4,
 		Parent = window,
 	})
-	makeGradient(titleBar, Color3.fromRGB(24, 26, 35), Color3.fromRGB(12, 13, 18), 90)
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
 		BorderSizePixel = 0,
@@ -2627,16 +2567,6 @@ local function buildGui()
 		ZIndex = 5,
 		Parent = titleBar,
 	})
-	local titleHair = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.Accent,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.fromOffset(172, 2),
-		ZIndex = 6,
-		Parent = titleBar,
-	})
-	makeGradient(titleHair, COLORS.AccentHover, COLORS.AccentDeep, 0)
-	makeSlashes(titleBar, 350, 27, 0.95, 1)
 
 	local emblem = makeInstance("Frame", {
 		Name = "Emblem",
@@ -2649,7 +2579,6 @@ local function buildGui()
 	})
 	rounded(emblem, 7)
 	stroked(emblem, COLORS.AccentHover, 1)
-	makeGradient(emblem, COLORS.AccentHover, COLORS.AccentDeep, 90)
 	makeLabel({
 		Text = "S",
 		Font = FONT_HEAD,
@@ -2673,12 +2602,12 @@ local function buildGui()
 		Parent = titleBar,
 	})
 	makeLabel({
-		Text = "BLACK FLASH ENGINE  //  BUILD 2.1",
+		Text = "BUILD 2.1",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
 		Position = UDim2.fromOffset(59, 29),
-		Size = UDim2.fromOffset(280, 11),
+		Size = UDim2.fromOffset(120, 11),
 		ZIndex = 7,
 		Parent = titleBar,
 	})
@@ -2760,7 +2689,6 @@ local function buildGui()
 		ZIndex = 4,
 		Parent = window,
 	})
-	makeGradient(sidebar, Color3.fromRGB(15, 16, 22), Color3.fromRGB(8, 9, 12), 90)
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
 		BorderSizePixel = 0,
@@ -2769,42 +2697,27 @@ local function buildGui()
 		ZIndex = 5,
 		Parent = sidebar,
 	})
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.AccentDeep,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(231, 18),
-		Size = UDim2.fromOffset(1, 72),
-		ZIndex = 6,
-		Parent = sidebar,
-	})
-
-	local navMark = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.Accent,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(16, 20),
-		Size = UDim2.fromOffset(3, 9),
-		ZIndex = 6,
-		Parent = sidebar,
-	})
-	rounded(navMark, 1)
 	makeLabel({
 		Text = "NAVIGATION",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(25, 18),
+		Position = UDim2.fromOffset(16, 20),
 		Size = UDim2.fromOffset(120, 11),
 		ZIndex = 6,
 		Parent = sidebar,
 	})
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.StrokeSoft,
+
+	local navIndicator = makeInstance("Frame", {
+		Name = "NavIndicator",
+		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(122, 24),
-		Size = UDim2.fromOffset(94, 1),
+		Position = UDim2.fromOffset(14, 54),
+		Size = UDim2.fromOffset(3, 28),
 		ZIndex = 6,
 		Parent = sidebar,
 	})
+	rounded(navIndicator, 1)
 
 	local function paintNav(id: any, active: any)
 		local entry = navButtons[id]
@@ -2815,7 +2728,6 @@ local function buildGui()
 		entry.button.BackgroundColor3 = active and COLORS.AccentTint or COLORS.SurfaceHi
 		playTween(entry.button, 0.22, {BackgroundTransparency = active and 0 or 1})
 		playTween(entry.stroke, 0.22, {Transparency = active and 0 or 1, Color = active and COLORS.AccentDeep or COLORS.Stroke})
-		playTween(entry.bar, 0.22, {BackgroundTransparency = active and 0 or 1})
 		playTween(entry.index, 0.22, {TextColor3 = active and COLORS.AccentSoft or COLORS.Dim})
 		playTween(entry.label, 0.22, {TextColor3 = active and COLORS.Text or COLORS.Muted})
 		playTween(entry.sub, 0.22, {TextColor3 = active and COLORS.AccentSoft or COLORS.Dim})
@@ -2834,17 +2746,6 @@ local function buildGui()
 		rounded(button, 7)
 		local stroke = stroked(button, COLORS.Stroke, 1)
 		stroke.Transparency = 1
-		local bar = makeInstance("Frame", {
-			BackgroundColor3 = COLORS.Accent,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(0, 12),
-			Size = UDim2.fromOffset(3, 28),
-			BackgroundTransparency = 1,
-			ZIndex = 4,
-			Parent = button,
-		})
-		rounded(bar, 1)
-		makeGradient(bar, COLORS.AccentHover, COLORS.AccentDeep, 90)
 		local index = makeLabel({
 			Text = indexText,
 			Font = FONT_HEAD,
@@ -2875,7 +2776,7 @@ local function buildGui()
 			ZIndex = 5,
 			Parent = button,
 		})
-		navButtons[id] = {button = button, stroke = stroke, bar = bar, index = index, label = label, sub = sub}
+		navButtons[id] = {button = button, stroke = stroke, index = index, label = label, sub = sub}
 		attachPress(button)
 		button.MouseEnter:Connect(function()
 			if button:GetAttribute("Active") == true then
@@ -2897,22 +2798,8 @@ local function buildGui()
 	end
 
 	makeNav("home", "01", "HOME", "OVERVIEW", 42)
-	makeNav("main", "02", "MAIN SCRIPT", "CONTROL DECK", 102)
-	makeNav("settings", "03", "SETTINGS", "SYSTEM", 162)
-
-	makeLabel({
-		Text = "S&S",
-		Font = FONT_HEAD,
-		TextSize = 96,
-		TextColor3 = COLORS.Accent,
-		TextTransparency = 0.93,
-		Position = UDim2.fromOffset(26, 238),
-		Size = UDim2.fromOffset(190, 110),
-		Rotation = -8,
-		ZIndex = 2,
-		Parent = sidebar,
-	})
-	makeSlashes(sidebar, 172, 352, 0.9, 2)
+	makeNav("main", "02", "MAIN SCRIPT", "CONTROLS", 102)
+	makeNav("settings", "03", "SETTINGS", "INPUTS", 162)
 
 	local statusCard = makeInstance("Frame", {
 		Name = "StatusCard",
@@ -2925,19 +2812,6 @@ local function buildGui()
 	})
 	rounded(statusCard, 8)
 	stroked(statusCard, COLORS.StrokeSoft, 1)
-	local statusGrad = makeGradient(statusCard, Color3.fromRGB(27, 29, 38), COLORS.BaseDeep, 90)
-	statusGrad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.15),
-		NumberSequenceKeypoint.new(1, 0.85),
-	})
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.Accent,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(12, 0),
-		Size = UDim2.fromOffset(34, 2),
-		ZIndex = 7,
-		Parent = statusCard,
-	})
 	local statusDot = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Dim,
 		BorderSizePixel = 0,
@@ -2948,7 +2822,7 @@ local function buildGui()
 	})
 	rounded(statusDot, 4)
 	makeLabel({
-		Text = "ENGINE STATUS",
+		Text = "STATUS",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -2977,7 +2851,7 @@ local function buildGui()
 		Parent = statusCard,
 	})
 	makeLabel({
-		Text = "ENGINE KEY",
+		Text = "TOGGLE KEY",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -2998,7 +2872,7 @@ local function buildGui()
 		Parent = statusCard,
 	})
 	makeLabel({
-		Text = "REGIONS // ROVALRA.COM  //  v2.1",
+		Text = "v2.1",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -3015,6 +2889,7 @@ local function buildGui()
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(232, 52),
 		Size = UDim2.fromOffset(688, 548),
+		ClipsDescendants = true,
 		ZIndex = 3,
 		Parent = window,
 	})
@@ -3023,8 +2898,8 @@ local function buildGui()
 		Text = "S&S",
 		Font = FONT_HEAD,
 		TextSize = 14,
-		TextColor3 = COLORS.Text,
-		BackgroundColor3 = COLORS.Accent,
+		TextColor3 = COLORS.AccentSoft,
+		BackgroundColor3 = COLORS.SurfaceHi,
 		Position = UDim2.fromOffset(18, 18),
 		Size = UDim2.fromOffset(62, 34),
 		Visible = false,
@@ -3032,7 +2907,7 @@ local function buildGui()
 		Parent = screenGui,
 	})
 	rounded(restoreChip, 8)
-	local restoreChipStroke = stroked(restoreChip, COLORS.AccentHover, 1)
+	local restoreChipStroke = stroked(restoreChip, COLORS.AccentDeep, 1)
 
 	local function makePage(id: any)
 		local page = makeInstance("Frame", {
@@ -3043,21 +2918,12 @@ local function buildGui()
 			Visible = false,
 			Parent = content,
 		})
-		makeInstance("UIScale", {Name = "PageScale", Scale = 1, Parent = page})
 		pages[id] = page
 		return page
 	end
 
 	local homePage = makePage("home")
-	pageHeader(homePage, "01", "HOME", "OVERVIEW // AUTO BLACK FLASH")
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.StrokeSoft,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(462, 12),
-		Size = UDim2.fromOffset(1, 42),
-		ZIndex = 2,
-		Parent = homePage,
-	})
+	pageHeader(homePage, "01", "HOME", "OVERVIEW")
 	makeLabel({
 		Text = "IN SERVER",
 		Font = FONT_BOLD,
@@ -3083,7 +2949,7 @@ local function buildGui()
 	})
 
 	local banner = makePanel(homePage, 24, 82, 640, 150, true, 9)
-	local bannerRail = makeInstance("Frame", {
+	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(0, 0),
@@ -3091,69 +2957,6 @@ local function buildGui()
 		ZIndex = 2,
 		Parent = banner,
 	})
-	makeGradient(bannerRail, COLORS.AccentHover, COLORS.AccentDeep, 90)
-	makeSlashes(banner, 520, 84, 2.6, 1)
-
-	local diamond = makeInstance("Frame", {
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(562, 68),
-		Size = UDim2.fromOffset(80, 80),
-		Rotation = 45,
-		ZIndex = 2,
-		Parent = banner,
-	})
-	rounded(diamond, 10)
-	local diamondStroke = stroked(diamond, COLORS.AccentDeep, 1)
-	diamondStroke.Transparency = 0.3
-
-	local emblemTile = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.Accent,
-		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(562, 68),
-		Size = UDim2.fromOffset(58, 58),
-		Rotation = 45,
-		ZIndex = 3,
-		Parent = banner,
-	})
-	rounded(emblemTile, 8)
-	stroked(emblemTile, COLORS.AccentHover, 1)
-	makeGradient(emblemTile, COLORS.AccentHover, COLORS.AccentDeep, 90)
-	makeLabel({
-		Text = "BF",
-		Font = FONT_HEAD,
-		TextSize = 23,
-		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.fromOffset(58, 58),
-		Rotation = -45,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		ZIndex = 5,
-		Parent = emblemTile,
-	})
-	local sparkA = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.AccentHover,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(620, 28),
-		Size = UDim2.fromOffset(3, 13),
-		Rotation = 24,
-		ZIndex = 4,
-		Parent = banner,
-	})
-	rounded(sparkA, 1)
-	local sparkB = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.AccentDeep,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(506, 96),
-		Size = UDim2.fromOffset(3, 10),
-		Rotation = -18,
-		ZIndex = 4,
-		Parent = banner,
-	})
-	rounded(sparkB, 1)
 
 	local eyebrow = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.AccentTint,
@@ -3177,7 +2980,7 @@ local function buildGui()
 		Parent = eyebrow,
 	})
 	makeLabel({
-		Text = "NATIVE // TSB",
+		Text = "TSB NATIVE",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -3228,12 +3031,12 @@ local function buildGui()
 		Parent = banner,
 	})
 	makeLabel({
-		Text = "SILENT COUNTER LOGIC  //  NATIVE M1 ENGINE",
-		Font = FONT_BOLD,
-		TextSize = 8,
-		TextColor3 = COLORS.Dim,
+		Text = "Silent counter with native M1 input",
+		Font = FONT_BODY,
+		TextSize = 10,
+		TextColor3 = COLORS.Muted,
 		Position = UDim2.fromOffset(22, 108),
-		Size = UDim2.fromOffset(340, 11),
+		Size = UDim2.fromOffset(340, 13),
 		ZIndex = 4,
 		Parent = banner,
 	})
@@ -3257,7 +3060,7 @@ local function buildGui()
 	})
 	rounded(homeStateDot, 3)
 	local homeStateLabel = makeLabel({
-		Text = "AUTO BLACKFLASH : OFF",
+		Text = "AUTO BLACK FLASH : OFF",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.Muted,
@@ -3277,20 +3080,6 @@ local function buildGui()
 	})
 	rounded(serverCard, 8)
 	stroked(serverCard, COLORS.StrokeSoft, 1)
-	local serverGrad = makeGradient(serverCard, COLORS.SurfaceTop, COLORS.Surface, 90)
-	serverGrad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.55),
-		NumberSequenceKeypoint.new(0.5, 0.9),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.SurfaceTop,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(14, 0),
-		Size = UDim2.new(1, -28, 0, 1),
-		ZIndex = 2,
-		Parent = serverCard,
-	})
 	makeLabel({
 		Text = "01",
 		Font = FONT_HEAD,
@@ -3312,7 +3101,7 @@ local function buildGui()
 		Parent = serverCard,
 	})
 	makeLabel({
-		Text = "TELEPORT",
+		Text = "SHORTCUTS",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -3331,89 +3120,67 @@ local function buildGui()
 		Parent = serverCard,
 	})
 
-	local function makeCommandRow(parent: any, x: any, y: any, w: any, glyph: any, title: any, sub: any)
+	local function makeCommandRow(parent: any, x: any, y: any, w: any, title: any, sub: any)
 		local button = makeButton({
 			Text = "",
-			BackgroundColor3 = COLORS.SurfaceHi,
+			BackgroundColor3 = COLORS.Raised,
 			Position = UDim2.fromOffset(x, y),
 			Size = UDim2.fromOffset(w, 34),
 			ZIndex = 4,
 			Parent = parent,
 		})
 		rounded(button, 6)
-		local stroke = stroked(button, COLORS.Stroke, 1)
-		local icon = makeInstance("Frame", {
-			BackgroundColor3 = COLORS.AccentTint,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(7, 6),
-			Size = UDim2.fromOffset(22, 22),
-			ZIndex = 5,
-			Parent = button,
-		})
-		rounded(icon, 5)
-		stroked(icon, COLORS.AccentInk, 1)
+		local stroke = stroked(button, COLORS.StrokeSoft, 1)
 		makeLabel({
-			Text = glyph,
-			Font = FONT_HEAD,
-			TextSize = 12,
-			TextColor3 = COLORS.AccentSoft,
-			Size = UDim2.fromScale(1, 1),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			ZIndex = 6,
-			Parent = icon,
-		})
-		local titleLabel = makeLabel({
 			Text = title,
 			Font = FONT_BOLD,
 			TextSize = 10,
 			TextColor3 = COLORS.Text,
-			Position = UDim2.fromOffset(38, 4),
-			Size = UDim2.fromOffset(240, 13),
-			ZIndex = 5,
-			Parent = button,
-		})
-		local subLabel = makeLabel({
-			Text = sub,
-			Font = FONT_BODY,
-			TextSize = 8,
-			TextColor3 = COLORS.Dim,
-			Position = UDim2.fromOffset(38, 17),
-			Size = UDim2.fromOffset(240, 11),
+			Position = UDim2.fromOffset(14, 4),
+			Size = UDim2.fromOffset(260, 13),
 			ZIndex = 5,
 			Parent = button,
 		})
 		makeLabel({
-			Text = ">>",
-			Font = FONT_BOLD,
-			TextSize = 10,
-			TextColor3 = COLORS.AccentDeep,
-			Position = UDim2.fromOffset(w - 34, 10),
-			Size = UDim2.fromOffset(22, 14),
+			Text = sub,
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(14, 17),
+			Size = UDim2.fromOffset(260, 12),
+			ZIndex = 5,
+			Parent = button,
+		})
+		local arrow = makeLabel({
+			Text = ">",
+			Font = FONT_HEAD,
+			TextSize = 15,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(w - 28, 7),
+			Size = UDim2.fromOffset(16, 18),
 			TextXAlignment = Enum.TextXAlignment.Right,
 			ZIndex = 5,
 			Parent = button,
 		})
 		attachPress(button)
 		button.MouseEnter:Connect(function()
-			playTween(button, 0.18, {BackgroundColor3 = COLORS.AccentTint})
-			playTween(stroke, 0.18, {Color = COLORS.AccentDeep})
-			playTween(titleLabel, 0.18, {TextColor3 = COLORS.Text})
-			playTween(subLabel, 0.18, {TextColor3 = COLORS.Muted})
+			playTween(button, 0.16, {BackgroundColor3 = COLORS.RaisedHover})
+			playTween(stroke, 0.16, {Color = COLORS.Stroke})
+			playTween(arrow, 0.16, {TextColor3 = COLORS.AccentSoft})
 		end)
 		button.MouseLeave:Connect(function()
-			playTween(button, 0.2, {BackgroundColor3 = COLORS.SurfaceHi})
-			playTween(stroke, 0.2, {Color = COLORS.Stroke})
-			playTween(subLabel, 0.2, {TextColor3 = COLORS.Dim})
+			playTween(button, 0.18, {BackgroundColor3 = COLORS.Raised})
+			playTween(stroke, 0.18, {Color = COLORS.StrokeSoft})
+			playTween(arrow, 0.18, {TextColor3 = COLORS.Dim})
 		end)
 		return button
 	end
 
-	local rejoinButton = makeCommandRow(serverCard, 16, 46, 360, "R", "REJOIN SERVER", "Reset session state")
+	local rejoinButton = makeCommandRow(serverCard, 16, 46, 360, "REJOIN SERVER", "Reset session state")
 	rejoinButton.MouseButton1Click:Connect(function()
 		pcall(rejoinServer)
 	end)
-	local hopButton = makeCommandRow(serverCard, 16, 84, 360, "H", "SERVER HOP", "Move to a fresh server")
+	local hopButton = makeCommandRow(serverCard, 16, 84, 360, "SERVER HOP", "Move to a fresh server")
 	hopButton.MouseButton1Click:Connect(function()
 		task.spawn(function()
 			pcall(hopServer)
@@ -3430,20 +3197,6 @@ local function buildGui()
 	})
 	rounded(liveCard, 8)
 	stroked(liveCard, COLORS.StrokeSoft, 1)
-	local liveGrad = makeGradient(liveCard, COLORS.SurfaceTop, COLORS.Surface, 90)
-	liveGrad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.55),
-		NumberSequenceKeypoint.new(0.5, 0.9),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.SurfaceTop,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(14, 0),
-		Size = UDim2.new(1, -28, 0, 1),
-		ZIndex = 2,
-		Parent = liveCard,
-	})
 	makeLabel({
 		Text = "02",
 		Font = FONT_HEAD,
@@ -3455,7 +3208,7 @@ local function buildGui()
 		Parent = liveCard,
 	})
 	makeLabel({
-		Text = "LIVE READOUT",
+		Text = "LIVE STATUS",
 		Font = FONT_HEAD,
 		TextSize = 16,
 		TextColor3 = COLORS.Text,
@@ -3493,7 +3246,7 @@ local function buildGui()
 		Parent = liveCard,
 	})
 	makeLabel({
-		Text = "CHAIN NOTE",
+		Text = "CHAIN",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -3515,17 +3268,9 @@ local function buildGui()
 	})
 
 	local mainPage = makePage("main")
-	pageHeader(mainPage, "02", "MAIN SCRIPT", "COUNTER ENGINE // CONTROL DECK")
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.StrokeSoft,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(424, 12),
-		Size = UDim2.fromOffset(1, 42),
-		ZIndex = 2,
-		Parent = mainPage,
-	})
+	pageHeader(mainPage, "02", "MAIN SCRIPT", "CONTROLS")
 	makeLabel({
-		Text = "ENGINE LINK",
+		Text = "STATUS",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -3548,25 +3293,12 @@ local function buildGui()
 	})
 
 	local masterCard = makePanel(mainPage, 24, 82, 640, 106, true, 9)
-	local masterRail = makeInstance("Frame", {
+	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(0, 0),
 		Size = UDim2.fromOffset(3, 106),
 		ZIndex = 2,
-		Parent = masterCard,
-	})
-	makeGradient(masterRail, COLORS.AccentHover, COLORS.AccentDeep, 90)
-	makeLabel({
-		Text = "BF",
-		Font = FONT_HEAD,
-		TextSize = 86,
-		TextColor3 = COLORS.Accent,
-		TextTransparency = 0.94,
-		Position = UDim2.fromOffset(470, 6),
-		Size = UDim2.fromOffset(150, 94),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		ZIndex = 1,
 		Parent = masterCard,
 	})
 	local masterIcon = makeInstance("Frame", {
@@ -3579,7 +3311,6 @@ local function buildGui()
 	})
 	rounded(masterIcon, 8)
 	stroked(masterIcon, COLORS.AccentHover, 1)
-	makeGradient(masterIcon, COLORS.AccentHover, COLORS.AccentDeep, 90)
 	makeLabel({
 		Text = "BF",
 		Font = FONT_HEAD,
@@ -3622,12 +3353,12 @@ local function buildGui()
 		Parent = masterCard,
 	})
 	makeLabel({
-		Text = "M1 BLOCK  >  COUNTER  >  RESET",
+		Text = "Block  >  Counter  >  Reset",
 		Font = FONT_BOLD,
-		TextSize = 8,
+		TextSize = 9,
 		TextColor3 = COLORS.AccentDeep,
 		Position = UDim2.fromOffset(84, 82),
-		Size = UDim2.fromOffset(320, 11),
+		Size = UDim2.fromOffset(320, 12),
 		ZIndex = 4,
 		Parent = masterCard,
 	})
@@ -3839,7 +3570,7 @@ local function buildGui()
 		Parent = flowCard,
 	})
 	makeLabel({
-		Text = "EXECUTION CHAIN",
+		Text = "COUNTER STEPS",
 		Font = FONT_HEAD,
 		TextSize = 17,
 		TextColor3 = COLORS.Text,
@@ -3849,7 +3580,7 @@ local function buildGui()
 		Parent = flowCard,
 	})
 	makeLabel({
-		Text = "STATUS HUD",
+		Text = "HUD",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.Muted,
@@ -3967,7 +3698,7 @@ local function buildGui()
 		Parent = flowCard,
 	})
 	makeLabel({
-		Text = "LIVE PREVIEW",
+		Text = "HUD PREVIEW",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -3986,11 +3717,6 @@ local function buildGui()
 	})
 	rounded(previewPill, 7)
 	stroked(previewPill, Color3.fromRGB(78, 20, 30), 1)
-	local previewGrad = makeGradient(previewPill, Color3.fromRGB(30, 16, 21), Color3.fromRGB(10, 11, 15), 90)
-	previewGrad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.1),
-		NumberSequenceKeypoint.new(1, 0.6),
-	})
 	local previewDot = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
@@ -4001,7 +3727,7 @@ local function buildGui()
 	})
 	rounded(previewDot, 3)
 	makeLabel({
-		Text = "Watching  //  2 ahead",
+		Text = "Watching | 2 ahead",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.Text,
@@ -4011,7 +3737,7 @@ local function buildGui()
 		Parent = previewPill,
 	})
 	makeLabel({
-		Text = "One-line overlay for live chain state. Stays visible when the menu is hidden.",
+		Text = "Stays visible while the menu is hidden.",
 		Font = FONT_BODY,
 		TextSize = 9,
 		TextColor3 = COLORS.Muted,
@@ -4022,7 +3748,7 @@ local function buildGui()
 		Parent = flowCard,
 	})
 	makeLabel({
-		Text = "DISPLAY // ALWAYS ON TOP",
+		Text = "ALWAYS ON TOP",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -4056,7 +3782,7 @@ local function buildGui()
 	end)
 
 	local settingsPage = makePage("settings")
-	pageHeader(settingsPage, "03", "SETTINGS", "SYSTEM // INPUTS // INTERFACE")
+	pageHeader(settingsPage, "03", "SETTINGS", "INPUTS AND INTERFACE")
 	local buildTag = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.AccentTint,
 		BorderSizePixel = 0,
@@ -4235,7 +3961,7 @@ local function buildGui()
 		Parent = aboutCard,
 	})
 	makeLabel({
-		Text = "Auto BlackFlash for The Strongest Battlegrounds.",
+		Text = "Auto Black Flash for The Strongest Battlegrounds.",
 		Font = FONT_BODY,
 		TextSize = 10,
 		TextColor3 = COLORS.Muted,
@@ -4245,7 +3971,7 @@ local function buildGui()
 		Parent = aboutCard,
 	})
 	makeLabel({
-		Text = "M1 block logic by Ayer @aristooey // MIT licensed.",
+		Text = "M1 block logic by Ayer (@aristooey). MIT licensed.",
 		Font = FONT_BODY,
 		TextSize = 9,
 		TextColor3 = COLORS.Dim,
@@ -4286,7 +4012,7 @@ local function buildGui()
 	rounded(aboutChipB, 3)
 	stroked(aboutChipB, COLORS.StrokeSoft, 1)
 	makeLabel({
-		Text = "TSB // NATIVE",
+		Text = "TSB NATIVE",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.Muted,
@@ -4377,7 +4103,7 @@ local function buildGui()
 		Parent = hotkeyCard,
 	})
 	makeLabel({
-		Text = "HOTKEY MATRIX",
+		Text = "HOTKEYS",
 		Font = FONT_HEAD,
 		TextSize = 17,
 		TextColor3 = COLORS.Text,
@@ -4387,7 +4113,7 @@ local function buildGui()
 		Parent = hotkeyCard,
 	})
 	makeLabel({
-		Text = "ACTIVE INPUTS",
+		Text = "SAVED AUTOMATICALLY",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -4405,21 +4131,21 @@ local function buildGui()
 		ZIndex = 2,
 		Parent = hotkeyCard,
 	})
-	local function makeHotkeyCell(x: any, keyText: any, titleText: any, subText: any)
+	local function makeHotkeyRow(y: any, keyText: any, titleText: any, subText: any)
 		local badge = makeInstance("Frame", {
 			BackgroundColor3 = COLORS.BaseDeep,
 			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(x, 50),
-			Size = UDim2.fromOffset(72, 38),
+			Position = UDim2.fromOffset(16, y),
+			Size = UDim2.fromOffset(64, 26),
 			ZIndex = 4,
 			Parent = hotkeyCard,
 		})
-		rounded(badge, 6)
+		rounded(badge, 5)
 		stroked(badge, COLORS.Stroke, 1)
 		local keyLabelObj = makeLabel({
 			Text = keyText,
 			Font = FONT_HEAD,
-			TextSize = 15,
+			TextSize = 14,
 			TextColor3 = COLORS.Text,
 			Size = UDim2.fromScale(1, 1),
 			TextXAlignment = Enum.TextXAlignment.Center,
@@ -4432,8 +4158,8 @@ local function buildGui()
 			Font = FONT_BOLD,
 			TextSize = 10,
 			TextColor3 = COLORS.Text,
-			Position = UDim2.fromOffset(x + 84, 52),
-			Size = UDim2.fromOffset(112, 13),
+			Position = UDim2.fromOffset(96, y),
+			Size = UDim2.fromOffset(240, 13),
 			ZIndex = 4,
 			Parent = hotkeyCard,
 		})
@@ -4442,51 +4168,16 @@ local function buildGui()
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
-			Position = UDim2.fromOffset(x + 84, 68),
-			Size = UDim2.fromOffset(112, 12),
+			Position = UDim2.fromOffset(96, y + 14),
+			Size = UDim2.fromOffset(300, 12),
 			ZIndex = 4,
 			Parent = hotkeyCard,
 		})
 		return keyLabelObj
 	end
-	local hotkeyToggleLabel = makeHotkeyCell(16, keyLabel(ToggleKey), "TOGGLE ENGINE", "Arm or disarm")
-	local hotkeyGuiLabel = makeHotkeyCell(224, keyLabel(GuiToggleKey), "SHOW / HIDE GUI", "Toggle window")
-	local _escLabel = makeHotkeyCell(440, "ESC", "CANCEL CAPTURE", "Keybind listen")
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.StrokeSoft,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(214, 50),
-		Size = UDim2.fromOffset(1, 38),
-		ZIndex = 3,
-		Parent = hotkeyCard,
-	})
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.StrokeSoft,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(426, 50),
-		Size = UDim2.fromOffset(1, 38),
-		ZIndex = 3,
-		Parent = hotkeyCard,
-	})
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.StrokeSoft,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(16, 102),
-		Size = UDim2.fromOffset(608, 1),
-		ZIndex = 2,
-		Parent = hotkeyCard,
-	})
-	makeLabel({
-		Text = "BINDS SAVE ACROSS SESSIONS  //  ESC CANCELS CAPTURE",
-		Font = FONT_BOLD,
-		TextSize = 8,
-		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(16, 116),
-		Size = UDim2.fromOffset(608, 11),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		ZIndex = 3,
-		Parent = hotkeyCard,
-	})
+	local hotkeyToggleLabel = makeHotkeyRow(48, keyLabel(ToggleKey), "TOGGLE ENGINE", "Arm or disarm")
+	local hotkeyGuiLabel = makeHotkeyRow(80, keyLabel(GuiToggleKey), "SHOW / HIDE GUI", "Toggle the menu")
+	local _escLabel = makeHotkeyRow(112, "ESC", "CANCEL CAPTURE", "Stop listening for a key")
 	local creditsCard = makePanel(homePage, 24, 386, 640, 146, false, 8)
 	makeLabel({
 		Text = "03",
@@ -4509,7 +4200,7 @@ local function buildGui()
 		Parent = creditsCard,
 	})
 	makeLabel({
-		Text = "THE PEOPLE BEHIND IT",
+		Text = "CONTRIBUTORS",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.Dim,
@@ -4524,14 +4215,6 @@ local function buildGui()
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(16, 36),
 		Size = UDim2.fromOffset(608, 1),
-		ZIndex = 2,
-		Parent = creditsCard,
-	})
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.StrokeSoft,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(316, 46),
-		Size = UDim2.fromOffset(1, 86),
 		ZIndex = 2,
 		Parent = creditsCard,
 	})
@@ -4657,7 +4340,7 @@ local function buildGui()
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 51,
+		DisplayOrder = 1000000,
 		Enabled = false,
 		Parent = PlayerGui,
 	})
@@ -4667,12 +4350,12 @@ local function buildGui()
 		BorderSizePixel = 0,
 		AutomaticSize = Enum.AutomaticSize.X,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 1, 0, 17),
-		Size = UDim2.fromOffset(0, 30),
+		Position = UDim2.new(0.5, 1, 0, 11),
+		Size = UDim2.fromOffset(0, 28),
 		Font = FONT_BOLD,
 		TextSize = 11,
 		TextColor3 = Color3.fromRGB(0, 0, 0),
-		TextTransparency = 0.5,
+		TextTransparency = 0.45,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		RichText = true,
@@ -4681,8 +4364,8 @@ local function buildGui()
 		Parent = hudGui,
 	})
 	makeInstance("UIPadding", {
-		PaddingLeft = UDim.new(0, 14),
-		PaddingRight = UDim.new(0, 14),
+		PaddingLeft = UDim.new(0, 12),
+		PaddingRight = UDim.new(0, 12),
 		Parent = hudShadow,
 	})
 	local hudPill = makeInstance("Frame", {
@@ -4691,17 +4374,16 @@ local function buildGui()
 		BorderSizePixel = 0,
 		AutomaticSize = Enum.AutomaticSize.X,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 10),
-		Size = UDim2.fromOffset(0, 30),
+		Position = UDim2.new(0.5, 0, 0, 4),
+		Size = UDim2.fromOffset(0, 28),
 		ZIndex = 2,
 		Parent = hudGui,
 	})
-	rounded(hudPill, 7)
-	local hudStroke = stroked(hudPill, Color3.fromRGB(92, 22, 32), 1)
-	makeGradient(hudPill, Color3.fromRGB(32, 16, 22), Color3.fromRGB(10, 11, 15), 90)
+	rounded(hudPill, 6)
+	local hudStroke = stroked(hudPill, Color3.fromRGB(78, 20, 30), 1)
 	makeInstance("UIPadding", {
-		PaddingLeft = UDim.new(0, 14),
-		PaddingRight = UDim.new(0, 14),
+		PaddingLeft = UDim.new(0, 12),
+		PaddingRight = UDim.new(0, 12),
 		Parent = hudPill,
 	})
 	local hudLabel = makeInstance("TextLabel", {
@@ -4710,7 +4392,7 @@ local function buildGui()
 		BorderSizePixel = 0,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.fromOffset(0, 30),
+		Size = UDim2.fromOffset(0, 28),
 		Font = FONT_BOLD,
 		TextSize = 11,
 		TextColor3 = COLORS.Text,
@@ -4752,7 +4434,7 @@ local function buildGui()
 		local on = hudEnabled == true
 		playTween(hudSwitch, 0.18, {BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceHi})
 		playTween(hudSwitchStroke, 0.18, {Color = on and COLORS.AccentHover or COLORS.Stroke})
-		playTween(hudStroke, 0.18, {Color = on and Color3.fromRGB(138, 30, 44) or Color3.fromRGB(92, 22, 32)})
+		playTween(hudStroke, 0.18, {Color = on and Color3.fromRGB(138, 30, 44) or Color3.fromRGB(78, 20, 30)})
 		playTween(hudKnob, 0.2, {Position = UDim2.fromOffset(on and 25 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
 		hudStateLabel.Text = on and "ON" or "OFF"
 		playTween(hudStateLabel, 0.18, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
@@ -4874,7 +4556,7 @@ local function buildGui()
 
 	hideButton.MouseEnter:Connect(function()
 		playTween(hideButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover, TextColor3 = COLORS.Text})
-		playTween(hideStroke, 0.16, {Color = COLORS.AccentSoft})
+		playTween(hideStroke, 0.16, {Color = COLORS.Stroke})
 	end)
 	hideButton.MouseLeave:Connect(function()
 		playTween(hideButton, 0.18, {BackgroundColor3 = COLORS.SurfaceHi, TextColor3 = COLORS.Muted})
@@ -4932,12 +4614,12 @@ local function buildGui()
 		end
 	end))
 	restoreChip.MouseEnter:Connect(function()
-		playTween(restoreChip, 0.18, {Size = UDim2.fromOffset(66, 36)})
+		playTween(restoreChip, 0.18, {Size = UDim2.fromOffset(66, 36), BackgroundColor3 = COLORS.RaisedHover})
 		playTween(restoreChipStroke, 0.18, {Color = COLORS.AccentSoft})
 	end)
 	restoreChip.MouseLeave:Connect(function()
-		playTween(restoreChip, 0.22, {Size = UDim2.fromOffset(62, 34)})
-		playTween(restoreChipStroke, 0.22, {Color = COLORS.AccentHover})
+		playTween(restoreChip, 0.22, {Size = UDim2.fromOffset(62, 34), BackgroundColor3 = COLORS.SurfaceHi})
+		playTween(restoreChipStroke, 0.22, {Color = COLORS.AccentDeep})
 	end)
 
 	local dragging = false
@@ -4987,6 +4669,8 @@ local function buildGui()
 	end))
 
 	local pageAnimations: any = {}
+	local pageOrder: any = {home = 1, main = 2, settings = 3}
+	local pageY: any = {home = 42, main = 102, settings = 162}
 	local function cancelPageTweens(pageId: any)
 		local animations = pageAnimations[pageId]
 		if not animations then
@@ -5004,29 +4688,28 @@ local function buildGui()
 		if currentPage == id then
 			return
 		end
+		local previous = currentPage
+		local fromRight = true
+		if previous and pageOrder[previous] and pageOrder[id] then
+			fromRight = pageOrder[id] > pageOrder[previous]
+		end
 		currentPage = id
 		for pageId, page in pairs(pages) do
 			cancelPageTweens(pageId)
-			local pageScale = page:FindFirstChild("PageScale")
 			if pageId == id then
 				page.Visible = true
-				page.Position = UDim2.fromOffset(22, 0)
-				local animations = {}
-				if pageScale then
-					local scaleObject: any = pageScale
-					scaleObject.Scale = 0.972
-					table.insert(animations, playTween(scaleObject, 0.32, {Scale = 1}))
-				end
-				table.insert(animations, playTween(page, 0.32, {Position = UDim2.fromOffset(0, 0)}))
-				pageAnimations[pageId] = animations
+				page.Position = UDim2.fromOffset(fromRight and 14 or -14, 0)
+				local info = TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
+				local enter = TweenService:Create(page, info, {Position = UDim2.fromOffset(0, 0)})
+				enter:Play()
+				pageAnimations[pageId] = {enter}
 			else
 				page.Visible = false
 				page.Position = UDim2.fromOffset(0, 0)
-				if pageScale then
-					local scaleObject: any = pageScale
-					scaleObject.Scale = 1
-				end
 			end
+		end
+		if pageY[id] then
+			playTween(navIndicator, 0.24, {Position = UDim2.fromOffset(14, pageY[id] + 12)})
 		end
 		for navId in pairs(navButtons) do
 			paintNav(navId, navId == id)
@@ -5110,7 +4793,7 @@ local function buildGui()
 		playTween(autoKnob, 0.22, {Position = UDim2.fromOffset(on and 39 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
 		autoStateLabel.Text = on and "ON" or "OFF"
 		playTween(autoStateLabel, 0.2, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
-		homeStateLabel.Text = on and "AUTO BLACKFLASH : ON" or "AUTO BLACKFLASH : OFF"
+		homeStateLabel.Text = on and "AUTO BLACK FLASH : ON" or "AUTO BLACK FLASH : OFF"
 		playTween(homeStateLabel, 0.2, {TextColor3 = on and COLORS.Text or COLORS.Muted})
 		playTween(homeStateDot, 0.2, {BackgroundColor3 = on and COLORS.Accent or COLORS.Dim})
 		playTween(homeStateStroke, 0.2, {Color = on and Color3.fromRGB(120, 34, 46) or COLORS.StrokeSoft})
