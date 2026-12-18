@@ -2849,6 +2849,20 @@ local function buildGui()
 		})
 		rounded(frame, radius or 8)
 		stroked(frame, COLORS.StrokeSoft, 1)
+		makeInstance("Frame", {
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 0.93,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(1, 0),
+			Size = UDim2.new(1, -2, 0, 1),
+			ZIndex = 2,
+			Parent = frame,
+		})
+		if tinted then
+			makeGradient(frame, COLORS.PanelTint, COLORS.Base, 90)
+		else
+			makeGradient(frame, COLORS.SurfaceHi, COLORS.Surface, 90)
+		end
 		return frame
 	end
 
@@ -2863,6 +2877,24 @@ local function buildGui()
 		})
 		rounded(button, 6)
 		local stroke = stroked(button, COLORS.Stroke, 1)
+		makeInstance("Frame", {
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 0.9,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(1, 0),
+			Size = UDim2.new(1, -2, 0, 1),
+			ZIndex = 6,
+			Parent = button,
+		})
+		makeInstance("Frame", {
+			BackgroundColor3 = COLORS.BaseDeep,
+			BackgroundTransparency = 0.4,
+			BorderSizePixel = 0,
+			Position = UDim2.new(0, 1, 1, -4),
+			Size = UDim2.new(1, -2, 0, 3),
+			ZIndex = 6,
+			Parent = button,
+		})
 		local label = makeLabel({
 			Text = "",
 			Font = FONT_HEAD,
@@ -2945,17 +2977,44 @@ local function buildGui()
 	})
 	rounded(W.window, 10)
 	stroked(W.window, COLORS.Stroke, 1)
+	makeGradient(W.window, COLORS.Base, COLORS.BaseDeep, 90)
 
 	W.titleKeyLabel = nil
 	do
 	W.titleBar = makeInstance("Frame", {
 		Name = "TitleBar",
-		BackgroundColor3 = COLORS.Surface,
+		BackgroundColor3 = COLORS.SurfaceTop,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(0, 0),
 		Size = UDim2.fromOffset(920, 52),
 		ZIndex = 4,
 		Parent = W.window,
+	})
+	makeGradient(W.titleBar, COLORS.SurfaceTop, COLORS.Surface, 90)
+	makeInstance("Frame", {
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.94,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(8, 0),
+		Size = UDim2.new(1, -16, 0, 1),
+		ZIndex = 7,
+		Parent = W.titleBar,
+	})
+	W.titleSweep = makeInstance("Frame", {
+		BackgroundColor3 = COLORS.AccentHover,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(-180, 51),
+		Size = UDim2.fromOffset(180, 1),
+		ZIndex = 6,
+		Parent = W.titleBar,
+	})
+	makeInstance("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.5, 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+		Parent = W.titleSweep,
 	})
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
@@ -2965,22 +3024,38 @@ local function buildGui()
 		ZIndex = 5,
 		Parent = W.titleBar,
 	})
+	do
+		local titleGlow = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Accent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, 51),
+			Size = UDim2.fromOffset(340, 1),
+			ZIndex = 6,
+			Parent = W.titleBar,
+		})
+		makeInstance("UIGradient", {
+			Color = ColorSequence.new(COLORS.AccentHover, COLORS.AccentDeep),
+			Transparency = NumberSequence.new(0, 1),
+			Parent = titleGlow,
+		})
+	end
 
 	W.emblem = makeInstance("Frame", {
 		Name = "Emblem",
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(16, 10),
-		Size = UDim2.fromOffset(32, 32),
+		Position = UDim2.fromOffset(16, 9),
+		Size = UDim2.fromOffset(34, 34),
 		ZIndex = 7,
 		Parent = W.titleBar,
 	})
-	rounded(W.emblem, 7)
+	rounded(W.emblem, 8)
+	makeGradient(W.emblem, COLORS.AccentHover, COLORS.AccentDeep, 90)
 	stroked(W.emblem, COLORS.AccentHover, 1)
 	makeLabel({
 		Text = "S",
 		Font = FONT_HEAD,
-		TextSize = 20,
+		TextSize = 21,
 		TextColor3 = COLORS.Text,
 		Size = UDim2.fromScale(1, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -2992,19 +3067,30 @@ local function buildGui()
 		Text = "SKIBIDI<font color=\"#ff4453\">ANDSIGMA</font>",
 		RichText = true,
 		Font = FONT_HEAD,
-		TextSize = 20,
+		TextSize = 21,
 		TextColor3 = COLORS.Text,
-		Position = UDim2.fromOffset(58, 6),
+		Position = UDim2.fromOffset(58, 5),
 		Size = UDim2.fromOffset(260, 24),
 		ZIndex = 7,
 		Parent = W.titleBar,
 	})
+	do
+		local buildDot = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Accent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(59, 33),
+			Size = UDim2.fromOffset(3, 3),
+			ZIndex = 7,
+			Parent = W.titleBar,
+		})
+		rounded(buildDot, 2)
+	end
 	makeLabel({
-		Text = "BUILD 2.1",
+		Text = "BUILD 2.3",
 		Font = FONT_BOLD,
 		TextSize = 8,
-		TextColor3 = COLORS.Dim,
-		Position = UDim2.fromOffset(59, 29),
+		TextColor3 = COLORS.Muted,
+		Position = UDim2.fromOffset(66, 29),
 		Size = UDim2.fromOffset(120, 11),
 		ZIndex = 7,
 		Parent = W.titleBar,
@@ -3021,14 +3107,14 @@ local function buildGui()
 
 	W.titleChip = makeInstance("Frame", {
 		Name = "KeyChip",
-		BackgroundColor3 = COLORS.SurfaceHi,
+		BackgroundColor3 = COLORS.BaseDeep,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(654, 13),
 		Size = UDim2.fromOffset(124, 26),
 		ZIndex = 10,
 		Parent = W.titleBar,
 	})
-	rounded(W.titleChip, 6)
+	rounded(W.titleChip, 13)
 	stroked(W.titleChip, COLORS.Stroke, 1)
 	makeLabel({
 		Text = "TOGGLE",
@@ -3074,7 +3160,7 @@ local function buildGui()
 		ZIndex = 10,
 		Parent = W.titleBar,
 	})
-	rounded(W.hideButton, 6)
+	rounded(W.hideButton, 14)
 	W.hideStroke = stroked(W.hideButton, COLORS.Stroke, 1)
 	attachPress(W.hideButton)
 
@@ -3088,6 +3174,7 @@ local function buildGui()
 		ZIndex = 4,
 		Parent = W.window,
 	})
+	makeGradient(W.sidebar, COLORS.Sidebar, COLORS.BaseDeep, 90)
 	makeInstance("Frame", {
 		BackgroundColor3 = COLORS.StrokeSoft,
 		BorderSizePixel = 0,
@@ -3117,6 +3204,7 @@ local function buildGui()
 		Parent = W.sidebar,
 	})
 	rounded(W.navIndicator, 1)
+	makeGradient(W.navIndicator, COLORS.AccentHover, COLORS.AccentDeep, 90)
 
 	local function paintNav(id: any, active: any)
 		local entry = W.navButtons[id]
@@ -3211,6 +3299,29 @@ local function buildGui()
 	})
 	rounded(W.statusCard, 8)
 	stroked(W.statusCard, COLORS.StrokeSoft, 1)
+	makeGradient(W.statusCard, COLORS.SurfaceHi, COLORS.Surface, 90)
+	makeInstance("Frame", {
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.93,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(1, 0),
+		Size = UDim2.new(1, -2, 0, 1),
+		ZIndex = 7,
+		Parent = W.statusCard,
+	})
+	do
+		local statusRing = makeInstance("Frame", {
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(11, 13),
+			Size = UDim2.fromOffset(13, 13),
+			ZIndex = 6,
+			Parent = W.statusCard,
+		})
+		rounded(statusRing, 7)
+		W.statusRingStroke = stroked(statusRing, COLORS.AccentDeep, 1)
+		W.statusRingStroke.Transparency = 0.45
+	end
 	W.statusDot = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Dim,
 		BorderSizePixel = 0,
@@ -3271,7 +3382,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v2.1",
+		Text = "v2.3",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -3352,14 +3463,17 @@ local function buildGui()
 	W.homeStateLabel = nil
 	do
 	W.banner = makePanel(W.homePage, 24, 82, 640, 150, true, 9)
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.Accent,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.fromOffset(3, 150),
-		ZIndex = 2,
-		Parent = W.banner,
-	})
+	do
+		local bannerRail = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Accent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.fromOffset(3, 150),
+			ZIndex = 2,
+			Parent = W.banner,
+		})
+		makeGradient(bannerRail, COLORS.AccentHover, COLORS.AccentDeep, 90)
+	end
 
 	W.eyebrow = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.AccentTint,
@@ -3392,14 +3506,74 @@ local function buildGui()
 		ZIndex = 4,
 		Parent = W.banner,
 	})
+	do
+		makeInstance("Frame", {
+			BackgroundColor3 = COLORS.StrokeSoft,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(436, 14),
+			Size = UDim2.fromOffset(1, 120),
+			ZIndex = 4,
+			Parent = W.banner,
+		})
+		makeLabel({
+			Text = "PROFILE",
+			Font = FONT_BOLD,
+			TextSize = 8,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(452, 16),
+			Size = UDim2.fromOffset(168, 11),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 4,
+			Parent = W.banner,
+		})
+		local metrics = {
+			{label = "RANGE", value = tostring(CONFIG.AutoBlock.Range)},
+			{label = "TURN RATE", value = string.format("%.1f", CONFIG.AutoBlock.MaxTurnRate)},
+			{label = "M1 DELAY", value = string.format("%.2fs", CONFIG.CounterM1Delay)},
+		}
+		for metricIndex, metric in ipairs(metrics) do
+			local metricY = 34 + (metricIndex - 1) * 28
+			makeLabel({
+				Text = metric.label,
+				Font = FONT_BOLD,
+				TextSize = 8,
+				TextColor3 = COLORS.Dim,
+				Position = UDim2.fromOffset(452, metricY + 3),
+				Size = UDim2.fromOffset(90, 12),
+				ZIndex = 4,
+				Parent = W.banner,
+			})
+			makeLabel({
+				Text = metric.value,
+				Font = FONT_HEAD,
+				TextSize = 15,
+				TextColor3 = COLORS.AccentSoft,
+				Position = UDim2.fromOffset(542, metricY - 1),
+				Size = UDim2.fromOffset(78, 18),
+				TextXAlignment = Enum.TextXAlignment.Right,
+				ZIndex = 4,
+				Parent = W.banner,
+			})
+			if metricIndex < 3 then
+				makeInstance("Frame", {
+					BackgroundColor3 = COLORS.StrokeSoft,
+					BorderSizePixel = 0,
+					Position = UDim2.fromOffset(452, metricY + 21),
+					Size = UDim2.fromOffset(168, 1),
+					ZIndex = 4,
+					Parent = W.banner,
+				})
+			end
+		end
+	end
 	makeLabel({
 		Text = "BLACK FLASH",
 		Font = FONT_HEAD,
 		TextSize = 46,
 		TextColor3 = COLORS.Accent,
-		Position = UDim2.fromOffset(22, 38),
+		Position = UDim2.fromOffset(24, 40),
 		Size = UDim2.fromOffset(420, 54),
-		TextTransparency = 0.45,
+		TextTransparency = 0.58,
 		ZIndex = 3,
 		Parent = W.banner,
 	})
@@ -3485,6 +3659,16 @@ local function buildGui()
 	})
 	rounded(W.serverCard, 8)
 	stroked(W.serverCard, COLORS.StrokeSoft, 1)
+	makeGradient(W.serverCard, COLORS.SurfaceHi, COLORS.Surface, 90)
+	makeInstance("Frame", {
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.93,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(1, 0),
+		Size = UDim2.new(1, -2, 0, 1),
+		ZIndex = 3,
+		Parent = W.serverCard,
+	})
 	makeLabel({
 		Text = "01",
 		Font = FONT_HEAD,
@@ -3603,6 +3787,29 @@ local function buildGui()
 	})
 	rounded(W.liveCard, 8)
 	stroked(W.liveCard, COLORS.StrokeSoft, 1)
+	makeGradient(W.liveCard, COLORS.SurfaceHi, COLORS.Surface, 90)
+	makeInstance("Frame", {
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.93,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(1, 0),
+		Size = UDim2.new(1, -2, 0, 1),
+		ZIndex = 3,
+		Parent = W.liveCard,
+	})
+	do
+		local liveRing = makeInstance("Frame", {
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(13, 50),
+			Size = UDim2.fromOffset(13, 13),
+			ZIndex = 3,
+			Parent = W.liveCard,
+		})
+		rounded(liveRing, 7)
+		W.liveRingStroke = stroked(liveRing, COLORS.AccentDeep, 1)
+		W.liveRingStroke.Transparency = 0.45
+	end
 	makeLabel({
 		Text = "02",
 		Font = FONT_HEAD,
@@ -3699,14 +3906,17 @@ local function buildGui()
 	})
 
 	W.masterCard = makePanel(W.mainPage, 24, 82, 640, 150, true, 9)
-	makeInstance("Frame", {
-		BackgroundColor3 = COLORS.Accent,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.fromOffset(3, 150),
-		ZIndex = 2,
-		Parent = W.masterCard,
-	})
+	do
+		local masterRail = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Accent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.fromOffset(3, 150),
+			ZIndex = 2,
+			Parent = W.masterCard,
+		})
+		makeGradient(masterRail, COLORS.AccentHover, COLORS.AccentDeep, 90)
+	end
 	W.masterIcon = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.Accent,
 		BorderSizePixel = 0,
@@ -3789,6 +3999,7 @@ local function buildGui()
 		Parent = W.autoSwitch,
 	})
 	rounded(W.autoKnob, 13)
+	makeGradient(W.autoKnob, Color3.fromRGB(255, 255, 255), Color3.fromRGB(206, 208, 216), 90)
 	W.autoSwitch.MouseEnter:Connect(function()
 		if W.autoSwitch:GetAttribute("On") == true then
 			playTween(W.autoSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
@@ -3851,6 +4062,7 @@ local function buildGui()
 	})
 	rounded(W.autoBlockIcon, 8)
 	stroked(W.autoBlockIcon, COLORS.AccentDeep, 1)
+	makeGradient(W.autoBlockIcon, COLORS.AccentTint, COLORS.BaseDeep, 90)
 	makeLabel({
 		Text = "AB",
 		Font = FONT_HEAD,
@@ -3935,6 +4147,7 @@ local function buildGui()
 		Parent = W.autoBlockSwitch,
 	})
 	rounded(W.autoBlockKnob, 13)
+	makeGradient(W.autoBlockKnob, Color3.fromRGB(255, 255, 255), Color3.fromRGB(206, 208, 216), 90)
 	W.autoBlockSwitch.MouseEnter:Connect(function()
 		if W.autoBlockSwitch:GetAttribute("On") == true then
 			playTween(W.autoBlockSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
@@ -4071,6 +4284,7 @@ local function buildGui()
 		Parent = W.hudSwitch,
 	})
 	rounded(W.hudKnob, 9)
+	makeGradient(W.hudKnob, Color3.fromRGB(255, 255, 255), Color3.fromRGB(206, 208, 216), 90)
 	W.hudSwitch.MouseEnter:Connect(function()
 		if W.hudSwitch:GetAttribute("On") == true then
 			playTween(W.hudSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
@@ -4111,7 +4325,17 @@ local function buildGui()
 			Parent = W.displayCard,
 		})
 		rounded(optionButton, 6)
+		makeGradient(optionButton, COLORS.SurfaceHi, COLORS.Surface, 90)
 		local optionStroke = stroked(optionButton, COLORS.Stroke, 1)
+		makeInstance("Frame", {
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 0.93,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(1, 0),
+			Size = UDim2.new(1, -2, 0, 1),
+			ZIndex = 5,
+			Parent = optionButton,
+		})
 		attachPress(optionButton)
 		local optionDot = makeInstance("Frame", {
 			BackgroundColor3 = COLORS.Dim,
@@ -4196,7 +4420,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 2.1",
+		Text = "BUILD 2.3",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -4393,7 +4617,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v2.1",
+		Text = "v2.3",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -4676,6 +4900,19 @@ local function buildGui()
 			ZIndex = 4,
 			Parent = W.creditsCard,
 		})
+		do
+			local ring = makeInstance("Frame", {
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				Position = UDim2.fromOffset(x - 3, y - 3),
+				Size = UDim2.fromOffset(44, 44),
+				ZIndex = 3,
+				Parent = W.creditsCard,
+			})
+			rounded(ring, 22)
+			local ringStroke = stroked(ring, info.tint, 1)
+			ringStroke.Transparency = 0.55
+		end
 		if info.image then
 			makeInstance("ImageLabel", {
 				BackgroundTransparency = 1,
@@ -4787,6 +5024,16 @@ local function buildGui()
 	})
 	rounded(W.hudPill, 6)
 	W.hudStroke = stroked(W.hudPill, Color3.fromRGB(78, 20, 30), 1)
+	makeGradient(W.hudPill, COLORS.Panel, COLORS.BaseDeep, 90)
+	makeInstance("Frame", {
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.92,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(1, 0),
+		Size = UDim2.new(1, -2, 0, 1),
+		ZIndex = 4,
+		Parent = W.hudPill,
+	})
 	makeInstance("UIPadding", {
 		PaddingLeft = UDim.new(0, 12),
 		PaddingRight = UDim.new(0, 12),
@@ -4856,6 +5103,35 @@ local function buildGui()
 			paintHud(W.hudText)
 		end
 	end
+
+	task.spawn(function()
+		while not unloaded do
+			pcall(function()
+				playTween(W.statusRingStroke, 0.9, {Transparency = 0.82})
+				playTween(W.liveRingStroke, 0.9, {Transparency = 0.82})
+			end)
+			task.wait(1.05)
+			if unloaded then
+				break
+			end
+			pcall(function()
+				playTween(W.statusRingStroke, 1.1, {Transparency = 0.35})
+				playTween(W.liveRingStroke, 1.1, {Transparency = 0.35})
+			end)
+			task.wait(1.15)
+		end
+	end)
+
+	task.spawn(function()
+		while not unloaded do
+			pcall(function()
+				W.titleSweep.Position = UDim2.fromOffset(-180, 51)
+				local sweep = playTween(W.titleSweep, 3.4, {Position = UDim2.fromOffset(920, 51)})
+				sweep.Completed:Wait()
+			end)
+			task.wait(1.8)
+		end
+	end)
 
 	guiCallbacks.refreshHud = function(text: any)
 		paintHud(text)
