@@ -2475,6 +2475,7 @@ local function buildGui()
 	windowWashGradient.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.55),
 		NumberSequenceKeypoint.new(0.55, 1),
+		NumberSequenceKeypoint.new(1, 1),
 	})
 	makeInstance("Frame", {
 		Name = "TopEdge",
