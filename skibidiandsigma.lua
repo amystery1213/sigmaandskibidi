@@ -2663,6 +2663,7 @@ local EXTRA: any = {}
 
 EXTRA.enabled = true
 EXTRA.invisEnabled = true
+EXTRA.guardEnabled = true
 EXTRA.refresh = function() end
 EXTRA.scanNow = function() end
 EXTRA.setEnabled = function(enabled: any)
@@ -2671,10 +2672,14 @@ end
 EXTRA.setInvisEnabled = function(enabled: any)
 	EXTRA.invisEnabled = enabled == true
 end
+EXTRA.setGuardEnabled = function(enabled: any)
+	EXTRA.guardEnabled = enabled == true
+end
 EXTRA.stats = function()
 	return {
 		enabled = EXTRA.enabled == true,
 		invisEnabled = EXTRA.invisEnabled == true,
+		guardEnabled = EXTRA.guardEnabled == true,
 	}
 end
 
@@ -3211,7 +3216,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 3.0",
+		Text = "BUILD 3.1",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3608,7 +3613,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v3.0",
+		Text = "v3.1",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -5029,6 +5034,162 @@ local function buildGui()
 			ZIndex = 4,
 			Parent = invisCard,
 		})
+		local guardCard = makePanel(W.extraPage, 24, 406, 640, 132, true, 9)
+		W.guardHero = guardCard
+		local guardRail = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Accent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.fromOffset(3, 132),
+			ZIndex = 2,
+			Parent = guardCard,
+		})
+		makeGradient(guardRail, COLORS.AccentHover, COLORS.AccentDeep, 90)
+		local guardIcon = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Accent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(18, 16),
+			Size = UDim2.fromOffset(44, 44),
+			ZIndex = 4,
+			Parent = guardCard,
+		})
+		rounded(guardIcon, 8)
+		stroked(guardIcon, COLORS.AccentHover, 1)
+		makeLabel({
+			Text = "AG",
+			Font = FONT_HEAD,
+			TextSize = 18,
+			TextColor3 = COLORS.Text,
+			Size = UDim2.fromScale(1, 1),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			ZIndex = 5,
+			Parent = guardIcon,
+		})
+		makeLabel({
+			Text = "ATTACH GUARD",
+			Font = FONT_HEAD,
+			TextSize = 21,
+			TextColor3 = COLORS.Text,
+			Position = UDim2.fromOffset(82, 6),
+			Size = UDim2.fromOffset(380, 26),
+			ZIndex = 4,
+			Parent = guardCard,
+		})
+		makeLabel({
+			Text = "Auto-evades hitbox attach, invis and auto-attack scripts.",
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Muted,
+			Position = UDim2.fromOffset(82, 32),
+			Size = UDim2.fromOffset(380, 12),
+			ZIndex = 4,
+			Parent = guardCard,
+		})
+		makeLabel({
+			Text = "Ghost layer, auto-block, evade dashes and kill denial.",
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(82, 46),
+			Size = UDim2.fromOffset(380, 12),
+			ZIndex = 4,
+			Parent = guardCard,
+		})
+		W.guardStateLabel = makeLabel({
+			Text = "ON",
+			Font = FONT_HEAD,
+			TextSize = 22,
+			TextColor3 = COLORS.AccentSoft,
+			Position = UDim2.fromOffset(462, 22),
+			Size = UDim2.fromOffset(58, 26),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 4,
+			Parent = guardCard,
+		})
+		W.guardSwitch = makeButton({
+			Text = "",
+			BackgroundColor3 = COLORS.Accent,
+			Position = UDim2.fromOffset(548, 20),
+			Size = UDim2.fromOffset(68, 32),
+			ZIndex = 5,
+			Parent = guardCard,
+		})
+		rounded(W.guardSwitch, 16)
+		W.guardSwitchStroke = stroked(W.guardSwitch, COLORS.AccentHover, 1)
+		attachPress(W.guardSwitch)
+		W.guardKnob = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Text,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(39, 3),
+			Size = UDim2.fromOffset(26, 26),
+			ZIndex = 6,
+			Parent = W.guardSwitch,
+		})
+		rounded(W.guardKnob, 13)
+		makeGradient(W.guardKnob, Color3.fromRGB(255, 255, 255), Color3.fromRGB(206, 208, 216), 90)
+		W.guardSwitch:SetAttribute("On", true)
+		W.guardSwitch.MouseEnter:Connect(function()
+			if W.guardSwitch:GetAttribute("On") ~= false then
+				playTween(W.guardSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
+				playTween(W.guardSwitchStroke, 0.14, {Color = COLORS.Text})
+			else
+				playTween(W.guardSwitch, 0.14, {BackgroundColor3 = COLORS.SurfaceTop})
+				playTween(W.guardSwitchStroke, 0.14, {Color = COLORS.Muted})
+			end
+		end)
+		W.guardSwitch.MouseLeave:Connect(function()
+			if W.guardSwitch:GetAttribute("On") ~= false then
+				playTween(W.guardSwitch, 0.18, {BackgroundColor3 = COLORS.Accent})
+				playTween(W.guardSwitchStroke, 0.18, {Color = COLORS.AccentHover})
+			else
+				playTween(W.guardSwitch, 0.18, {BackgroundColor3 = COLORS.SurfaceHi})
+				playTween(W.guardSwitchStroke, 0.18, {Color = COLORS.Stroke})
+			end
+		end)
+		W.guardSwitch.MouseButton1Click:Connect(function()
+			pcall(function()
+				EXTRA.setGuardEnabled(not EXTRA.guardEnabled)
+			end)
+		end)
+		makeInstance("Frame", {
+			BackgroundColor3 = COLORS.StrokeSoft,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(16, 66),
+			Size = UDim2.fromOffset(608, 1),
+			ZIndex = 2,
+			Parent = guardCard,
+		})
+		makeLabel({
+			Text = "Touch layer makes hitbox and touch checks skip your body parts.",
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(16, 76),
+			Size = UDim2.fromOffset(580, 12),
+			ZIndex = 4,
+			Parent = guardCard,
+		})
+		makeLabel({
+			Text = "Guard-break and vertical tells trigger a native side or back dash.",
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(16, 92),
+			Size = UDim2.fromOffset(580, 12),
+			ZIndex = 4,
+			Parent = guardCard,
+		})
+		makeLabel({
+			Text = "Burst damage at low health resets to deny the kill even while AFK.",
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(16, 108),
+			Size = UDim2.fromOffset(580, 12),
+			ZIndex = 4,
+			Parent = guardCard,
+		})
 	end
 
 	W.settingsPage = makePage("settings")
@@ -5044,7 +5205,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 3.0",
+		Text = "BUILD 3.1",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5241,7 +5402,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v3.0",
+		Text = "v3.1",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -6195,6 +6356,13 @@ local function buildGui()
 		playTween(W.invisKnob, 0.22, {Position = UDim2.fromOffset(invisOn and 39 or 3, 3), BackgroundColor3 = invisOn and COLORS.Text or COLORS.Muted})
 		W.invisStateLabel.Text = invisOn and "ON" or "OFF"
 		playTween(W.invisStateLabel, 0.2, {TextColor3 = invisOn and COLORS.AccentSoft or COLORS.Muted})
+		local guardOn = data.guardEnabled == true
+		W.guardSwitch:SetAttribute("On", guardOn)
+		playTween(W.guardSwitch, 0.2, {BackgroundColor3 = guardOn and COLORS.Accent or COLORS.SurfaceHi})
+		playTween(W.guardSwitchStroke, 0.2, {Color = guardOn and COLORS.AccentHover or COLORS.Stroke})
+		playTween(W.guardKnob, 0.22, {Position = UDim2.fromOffset(guardOn and 39 or 3, 3), BackgroundColor3 = guardOn and COLORS.Text or COLORS.Muted})
+		W.guardStateLabel.Text = guardOn and "ON" or "OFF"
+		playTween(W.guardStateLabel, 0.2, {TextColor3 = guardOn and COLORS.AccentSoft or COLORS.Muted})
 	end
 	EXTRA.refresh = W.refreshers.extra
 
@@ -7703,5 +7871,457 @@ end
 			task.wait(scanInterval)
 		end
 		shutdownExtras()
+	end)
+end)()
+
+;(function()
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local VirtualInputManager = game:GetService("VirtualInputManager")
+	local localPlayer = Players.LocalPlayer
+	local scanRadius = 28
+	local verticalLimit = 5
+	local ghosted: any = {}
+	local watchedCharacter: any = nil
+	local characterConnections: any = {}
+	local blockSent = false
+	local lastSideDash = 0
+	local lastBackDash = 0
+	local lastEvade = 0
+	local damageEvents: any = {}
+	local burstUntil = 0
+	local resetSent = false
+	local guardStopped = false
+	local guardRender: any = nil
+
+	local function sendKey(keyCode: any, pressed: boolean)
+		pcall(function()
+			VirtualInputManager:SendKeyEvent(pressed, keyCode, false, game)
+		end)
+	end
+
+	local function releaseBlock()
+		if blockSent then
+			blockSent = false
+			sendKey(Enum.KeyCode.F, false)
+		end
+	end
+
+	local function dashCombo(dirKey: any, holdTime: number)
+		releaseBlock()
+		sendKey(dirKey, true)
+		task.delay(0.03, function()
+			sendKey(Enum.KeyCode.Q, true)
+			task.delay(math.max(0.05, holdTime), function()
+				sendKey(Enum.KeyCode.Q, false)
+				sendKey(dirKey, false)
+			end)
+		end)
+	end
+
+	local function isBasePart(value: any): boolean
+		if not value then
+			return false
+		end
+		local ok, result = pcall(function()
+			return value:IsA("BasePart")
+		end)
+		return ok and result == true
+	end
+
+	local function underTool(character: any, part: any): boolean
+		local node: any = part.Parent
+		while node and node ~= character do
+			local ok, isTool = pcall(function()
+				return node:IsA("Tool")
+			end)
+			if ok and isTool then
+				return true
+			end
+			node = node.Parent
+		end
+		return false
+	end
+
+	local function ghostCharacter(character: any)
+		if not character then
+			return
+		end
+		local ok, descendants = pcall(function()
+			return character:GetDescendants()
+		end)
+		if not ok or type(descendants) ~= "table" then
+			return
+		end
+		for part in pairs(ghosted) do
+			if part.Parent == nil then
+				ghosted[part] = nil
+			end
+		end
+		for _, part in ipairs(descendants) do
+			if isBasePart(part) and not underTool(character, part) then
+				if ghosted[part] == nil then
+					ghosted[part] = {query = part.CanQuery ~= false, touch = part.CanTouch ~= false}
+				end
+				if part.CanTouch ~= false then
+					pcall(function()
+						part.CanTouch = false
+					end)
+				end
+				if part.CanQuery ~= false then
+					pcall(function()
+						part.CanQuery = false
+					end)
+				end
+			end
+		end
+	end
+
+	local function unghostAll()
+		for part, saved in pairs(ghosted) do
+			pcall(function()
+				if part.Parent ~= nil then
+					part.CanTouch = saved.touch
+					part.CanQuery = saved.query
+				end
+			end)
+		end
+		ghosted = {}
+	end
+
+	local function bindCharacter(character: any)
+		for _, connection in ipairs(characterConnections) do
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+		characterConnections = {}
+		damageEvents = {}
+		burstUntil = 0
+		resetSent = false
+		if not character then
+			return
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not humanoid then
+			return
+		end
+		local previous = tonumber(humanoid.Health) or 100
+		local ok, connection = pcall(function()
+			return humanoid.HealthChanged:Connect(function(health: number)
+				if guardStopped or unloaded then
+					return
+				end
+				if EXTRA.guardEnabled ~= true then
+					previous = health
+					return
+				end
+				local delta = previous - health
+				previous = health
+				if delta <= 0.5 then
+					return
+				end
+				local maxHealth = tonumber(humanoid.MaxHealth) or 100
+				local threshold = math.max(16, maxHealth * 0.16)
+				local now = os.clock()
+				table.insert(damageEvents, {time = now, amount = delta})
+				for index = #damageEvents, 1, -1 do
+					if now - damageEvents[index].time > 1.0 then
+						table.remove(damageEvents, index)
+					end
+				end
+				local total = 0
+				for _, item in ipairs(damageEvents) do
+					total = total + item.amount
+				end
+				if total >= threshold then
+					burstUntil = now + 1.4
+				end
+				if health > 0 and not resetSent then
+					if health <= maxHealth * 0.1 or (total >= threshold and health <= maxHealth * 0.35) then
+						resetSent = true
+						pcall(function()
+							humanoid.Health = 0
+						end)
+					end
+				end
+			end)
+		end)
+		if ok and connection then
+			table.insert(characterConnections, connection)
+		end
+	end
+
+	local function scanThreat(character: any, myPos: any): any
+		local best: any = nil
+		local bestScore = 0
+		local okList, list = pcall(function()
+			return Players:GetPlayers()
+		end)
+		if not okList or type(list) ~= "table" then
+			return nil
+		end
+		for _, other in ipairs(list) do
+			if other ~= localPlayer then
+				local oc = other.Character
+				if oc and oc ~= character then
+					local oroot = oc:FindFirstChild("HumanoidRootPart")
+					local ohum = oc:FindFirstChildOfClass("Humanoid")
+					if isBasePart(oroot) and ohum then
+						local okH, health = pcall(function()
+							return ohum.Health
+						end)
+						if okH and (tonumber(health) or 0) > 0 then
+							local okP, otherPos = pcall(function()
+								return oroot.Position
+							end)
+							if okP and otherPos then
+								local delta = myPos - otherPos
+								local flat = Vector3.new(delta.X, 0, delta.Z)
+								local distance = flat.Magnitude
+								local totalDistance = delta.Magnitude
+								if totalDistance > 0.5 and totalDistance < scanRadius then
+									local look = oroot.CFrame.LookVector
+									local lookFlat = Vector3.new(look.X, 0, look.Z)
+									local facing = 0
+									if distance > 0.1 and lookFlat.Magnitude > 0.01 then
+										facing = lookFlat.Unit:Dot(flat.Unit)
+									end
+									local okSpeed, speed = pcall(function()
+										return ohum.WalkSpeed
+									end)
+									local okMove, move = pcall(function()
+										return ohum.MoveDirection
+									end)
+									local moving = okMove and move ~= nil and move.Magnitude > 0.1
+									local stance = (not moving) and ((okSpeed and (tonumber(speed) or 16) <= 3) or false)
+									local dy = otherPos.Y - myPos.Y
+									local close = totalDistance < 9
+									if facing > 0.1 or close then
+										local score = (scanRadius - totalDistance) + math.max(0, facing) * 14 + (stance and 18 or 0)
+										if score > bestScore then
+											bestScore = score
+											best = {
+												position = otherPos,
+												distance = distance,
+												totalDistance = totalDistance,
+												facing = facing,
+												dy = dy,
+												stance = stance,
+											}
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+		return best
+	end
+
+	local function evadeFrom(threat: any, camera: any, myPos: any): boolean
+		local now = os.clock()
+		local dx = threat.position.X - myPos.X
+		local dz = threat.position.Z - myPos.Z
+		local length = math.sqrt(dx * dx + dz * dz)
+		if length < 0.1 then
+			dx = 1
+			dz = 0
+			length = 1
+		end
+		local awayX = -dx / length
+		local awayZ = -dz / length
+		local rightX = 1
+		local rightZ = 0
+		if camera then
+			pcall(function()
+				local look = camera.CFrame.LookVector
+				local flatX = look.X
+				local flatZ = look.Z
+				local magnitude = math.sqrt(flatX * flatX + flatZ * flatZ)
+				if magnitude > 0.05 then
+					rightX = -flatZ / magnitude
+					rightZ = flatX / magnitude
+				end
+			end)
+		end
+		local sideDot = rightX * awayX + rightZ * awayZ
+		local key = sideDot >= 0 and Enum.KeyCode.D or Enum.KeyCode.A
+		if math.random() < 0.22 then
+			key = key == Enum.KeyCode.A and Enum.KeyCode.D or Enum.KeyCode.A
+		end
+		if now - lastBackDash >= 5.15 and math.random() < 0.35 then
+			lastBackDash = now
+			lastEvade = now
+			dashCombo(Enum.KeyCode.S, 0.09)
+			return true
+		end
+		if now - lastSideDash >= 2.15 then
+			lastSideDash = now
+			lastEvade = now
+			dashCombo(key, 0.09)
+			return true
+		end
+		if now - lastBackDash >= 5.15 then
+			lastBackDash = now
+			lastEvade = now
+			dashCombo(Enum.KeyCode.S, 0.09)
+			return true
+		end
+		return false
+	end
+
+	local function stopGuard()
+		releaseBlock()
+		unghostAll()
+		for _, connection in ipairs(characterConnections) do
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+		characterConnections = {}
+		damageEvents = {}
+		burstUntil = 0
+	end
+
+	local okRender, renderSignal = pcall(function()
+		return RunService.Heartbeat:Connect(function()
+			if guardStopped or unloaded then
+				return
+			end
+			if EXTRA.guardEnabled ~= true then
+				releaseBlock()
+				return
+			end
+			local character = localPlayer.Character
+			if character ~= watchedCharacter then
+				unghostAll()
+				watchedCharacter = character
+				bindCharacter(character)
+				releaseBlock()
+				damageEvents = {}
+				burstUntil = 0
+			end
+			if not character then
+				releaseBlock()
+				return
+			end
+			local humanoid = character:FindFirstChildOfClass("Humanoid")
+			local root = character:FindFirstChild("HumanoidRootPart")
+			if not isBasePart(root) or not humanoid then
+				releaseBlock()
+				return
+			end
+			local okHealth, health = pcall(function()
+				return humanoid.Health
+			end)
+			if not okHealth or (tonumber(health) or 0) <= 0 then
+				releaseBlock()
+				return
+			end
+			pcall(ghostCharacter, character)
+			local okPos, myPos = pcall(function()
+				return root.Position
+			end)
+			if not okPos or not myPos then
+				releaseBlock()
+				return
+			end
+			local threat = scanThreat(character, myPos)
+			if not threat then
+				releaseBlock()
+				return
+			end
+			local now = os.clock()
+			local closeEnough = threat.totalDistance < 21 or (threat.distance < 16 and math.abs(threat.dy) < 9)
+			if not closeEnough then
+				releaseBlock()
+				return
+			end
+			local okState, state = pcall(function()
+				return humanoid:GetState()
+			end)
+			local ragdolled = okState and (state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.PlatformStanding or state == Enum.HumanoidStateType.FallingDown)
+			if ragdolled and threat.totalDistance < 18 and now - lastEvade >= 0.4 then
+				lastEvade = now
+				if now - lastSideDash >= 2.15 then
+					lastSideDash = now
+					local key = math.random() < 0.5 and Enum.KeyCode.A or Enum.KeyCode.D
+					dashCombo(key, 0.09)
+				elseif now - lastBackDash >= 5.15 then
+					lastBackDash = now
+					dashCombo(Enum.KeyCode.S, 0.09)
+				end
+				return
+			end
+			local vertical = math.abs(threat.dy) > verticalLimit
+			local guardBreakTell = threat.stance and threat.distance < 11.5 and threat.facing > 0.2
+			local burst = now < burstUntil
+			if (burst or vertical or guardBreakTell) and now - lastEvade >= 0.6 then
+				local evaded = evadeFrom(threat, workspace.CurrentCamera, myPos)
+				if evaded then
+					if vertical then
+						pcall(function()
+							humanoid.Jump = true
+						end)
+					end
+					return
+				end
+			end
+			if threat.distance < 18 and math.abs(threat.dy) < 9 and not ragdolled then
+				pcall(function()
+					root.CFrame = CFrame.lookAt(myPos, Vector3.new(threat.position.X, myPos.Y, threat.position.Z))
+				end)
+			end
+			if threat.distance < 16.5 or threat.totalDistance < 12 then
+				if not blockSent then
+					blockSent = true
+					sendKey(Enum.KeyCode.F, true)
+				end
+			else
+				releaseBlock()
+			end
+		end)
+	end)
+	if okRender and renderSignal then
+		guardRender = renderSignal
+	end
+
+	EXTRA.setGuardEnabled = function(enabled: any)
+		EXTRA.guardEnabled = enabled == true
+		if EXTRA.guardEnabled ~= true then
+			stopGuard()
+		end
+		pcall(function()
+			EXTRA.refresh(EXTRA.stats())
+		end)
+	end
+
+	local function shutdownGuard()
+		guardStopped = true
+		stopGuard()
+		if guardRender then
+			pcall(function()
+				guardRender:Disconnect()
+			end)
+			guardRender = nil
+		end
+	end
+
+	local previousDestroy = guiCallbacks.destroy
+	guiCallbacks.destroy = function()
+		shutdownGuard()
+		if type(previousDestroy) == "function" then
+			pcall(previousDestroy)
+		end
+	end
+
+	task.spawn(function()
+		while not unloaded do
+			task.wait(0.5)
+		end
+		shutdownGuard()
 	end)
 end)()
