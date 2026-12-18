@@ -3211,7 +3211,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 2.9",
+		Text = "BUILD 3.0",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3608,7 +3608,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v2.9",
+		Text = "v3.0",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -4926,7 +4926,7 @@ local function buildGui()
 			Parent = invisCard,
 		})
 		makeLabel({
-			Text = "Full avatar, nametag, health bar and live animation tracking.",
+			Text = "Full avatar, nametag, health bar, outline and edge tracker.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5010,7 +5010,7 @@ local function buildGui()
 			Parent = invisCard,
 		})
 		makeLabel({
-			Text = "Players hiding under the map stay tracked by outline and tag.",
+			Text = "Screen-edge tracker points to hidden, buried or phased players.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
@@ -5044,7 +5044,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 2.9",
+		Text = "BUILD 3.0",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5241,7 +5241,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v2.9",
+		Text = "v3.0",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -6315,6 +6315,10 @@ end
 	local lastState = ""
 	local underMapY = -25
 	local renderConnection: any = nil
+	local trackerGui: any = nil
+	local trackerMarkers: any = {}
+	local trackerLimit = 12
+	local trackerRetryAt = 0
 
 	local function collectPlayers(): any
 		local ok, list = pcall(function()
@@ -6433,36 +6437,142 @@ end
 		return text:match("^%s*$") ~= nil
 	end
 
-	local function coreParts(character: any): any
+	local function collectBodyParts(character: any): any
 		local parts: any = {}
-		local ok, children = pcall(function()
-			return character:GetChildren()
+		local ok, descendants = pcall(function()
+			return character:GetDescendants()
 		end)
-		if not ok or type(children) ~= "table" then
+		if not ok or type(descendants) ~= "table" then
 			return parts
 		end
-		for _, child in ipairs(children) do
-			if isBasePart(child) then
-				table.insert(parts, child)
+		for _, value in ipairs(descendants) do
+			if isBasePart(value) then
+				local skip = false
+				local ancestor: any = value.Parent
+				while ancestor and ancestor ~= character do
+					local okKind, isExtra = pcall(function()
+						return ancestor:IsA("Accessory") or ancestor:IsA("Tool")
+					end)
+					if okKind and isExtra then
+						skip = true
+						break
+					end
+					ancestor = ancestor.Parent
+				end
+				if not skip then
+					table.insert(parts, value)
+				end
 			end
 		end
 		return parts
 	end
 
 	local function bodyInvisible(character: any): boolean
-		local parts = coreParts(character)
+		local parts = collectBodyParts(character)
 		if #parts == 0 then
+			return true
+		end
+		local visible = 0
+		local coreVisible = false
+		for _, part in ipairs(parts) do
+			local visiblePart = headIsVisible(part)
+			if visiblePart then
+				visible = visible + 1
+				local name = part.Name
+				if name == "Head" or name == "Torso" or name == "UpperTorso" or name == "HumanoidRootPart" then
+					coreVisible = true
+				end
+			end
+		end
+		if visible == 0 then
+			return true
+		end
+		return not coreVisible
+	end
+
+	local function belongsToCharacter(part: any): boolean
+		local current: any = part
+		while current and current ~= workspace do
+			local ok, player = pcall(function()
+				return Players:GetPlayerFromCharacter(current)
+			end)
+			if ok and player then
+				return true
+			end
+			current = current.Parent
+		end
+		return false
+	end
+
+	local function rootInSolid(character: any, root: any): boolean
+		local okPos, position = pcall(function()
+			return root.Position
+		end)
+		if not okPos or not position then
+			return false
+		end
+		local okParts, parts = pcall(function()
+			local params = OverlapParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = {character}
+			params.MaxParts = 24
+			return workspace:GetPartBoundsInRadius(position, 0.7, params)
+		end)
+		if not okParts or type(parts) ~= "table" then
 			return false
 		end
 		for _, part in ipairs(parts) do
-			if headIsVisible(part) then
-				return false
+			if isBasePart(part) and not belongsToCharacter(part) then
+				local okT, transparency = pcall(function()
+					return part.Transparency
+				end)
+				if okT and (tonumber(transparency) or 0) < 0.95 then
+					return true
+				end
 			end
 		end
-		return true
+		return false
 	end
 
-	local function characterUnderMap(character: any): boolean
+	local function rootInTerrain(root: any): boolean
+		local okPos, position = pcall(function()
+			return root.Position
+		end)
+		if not okPos or not position then
+			return false
+		end
+		local okVoxels, materials, occupancies = pcall(function()
+			local region = Region3.new(position - Vector3.new(2, 2, 2), position + Vector3.new(2, 2, 2))
+			return workspace.Terrain:ReadVoxels(region, 4)
+		end)
+		if not okVoxels or type(materials) ~= "table" or type(occupancies) ~= "table" then
+			return false
+		end
+		for x, plane in ipairs(materials) do
+			if type(plane) == "table" then
+				for y, row in ipairs(plane) do
+					if type(row) == "table" then
+						for z, material in ipairs(row) do
+							local occupancy = 0
+							local occPlane = occupancies[x]
+							if type(occPlane) == "table" then
+								local occRow = occPlane[y]
+								if type(occRow) == "table" then
+									occupancy = tonumber(occRow[z]) or 0
+								end
+							end
+							if occupancy > 0.5 and material ~= Enum.Material.Air and material ~= Enum.Material.Water then
+								return true
+							end
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+
+	local function characterOccluded(character: any): boolean
 		local okRoot, root = pcall(function()
 			return character:FindFirstChild("HumanoidRootPart")
 		end)
@@ -6475,16 +6585,21 @@ end
 		if not okPos or not position then
 			return false
 		end
-		if (tonumber(position.Y) or 0) >= underMapY then
-			return false
+		if (tonumber(position.Y) or 0) < underMapY then
+			local okHit, hit = pcall(function()
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				params.FilterDescendantsInstances = {character}
+				return workspace:Raycast(position, Vector3.new(0, 400, 0), params)
+			end)
+			if okHit and hit ~= nil then
+				return true
+			end
 		end
-		local okHit, hit = pcall(function()
-			local params = RaycastParams.new()
-			params.FilterType = Enum.RaycastFilterType.Exclude
-			params.FilterDescendantsInstances = {character}
-			return workspace:Raycast(position, Vector3.new(0, 400, 0), params)
-		end)
-		return okHit and hit ~= nil
+		if rootInSolid(character, root) then
+			return true
+		end
+		return rootInTerrain(root)
 	end
 
 	local function addTextStroke(label: any, thickness: number)
@@ -6501,6 +6616,229 @@ end
 			pcall(function()
 				stroke.LineJoinMode = Enum.LineJoinMode.Round
 			end)
+		end
+	end
+
+	local function ensureTrackerMarkers(): boolean
+		if #trackerMarkers > 0 then
+			return true
+		end
+		if os.clock() < trackerRetryAt then
+			return false
+		end
+		local created = false
+		pcall(function()
+			local parent = localPlayer:FindFirstChildOfClass("PlayerGui")
+			if not parent then
+				parent = game:GetService("CoreGui")
+			end
+			if not parent then
+				return
+			end
+			if not trackerGui or trackerGui.Parent == nil then
+				local gui = Instance.new("ScreenGui")
+				gui.Name = "SigmaExtraTracker"
+				gui.ResetOnSpawn = false
+				gui.IgnoreGuiInset = true
+				gui.DisplayOrder = 80
+				gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+				gui.Parent = parent
+				trackerGui = gui
+			end
+			created = true
+		end)
+		if not created or not trackerGui then
+			trackerRetryAt = os.clock() + 5
+			return false
+		end
+		for index = 1, trackerLimit do
+			local okMarker, marker = pcall(function()
+				local frame = makeInstance("Frame", {
+					Name = "Marker" .. tostring(index),
+					BackgroundColor3 = Color3.fromRGB(255, 45, 63),
+					BackgroundTransparency = 0.05,
+					BorderSizePixel = 0,
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Size = UDim2.fromOffset(10, 10),
+					Rotation = 45,
+					Visible = false,
+					ZIndex = 5,
+					Parent = trackerGui,
+				})
+				rounded(frame, 2)
+				stroked(frame, Color3.fromRGB(255, 255, 255), 1.2)
+				return frame
+			end)
+			if not okMarker or not marker then
+				break
+			end
+			local arrow = makeLabel({
+				Name = "Arrow",
+				Text = ">",
+				Font = FONT_BOLD,
+				TextSize = 18,
+				TextColor3 = Color3.fromRGB(255, 82, 92),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(0, 0),
+				Size = UDim2.fromOffset(24, 24),
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextYAlignment = Enum.TextYAlignment.Center,
+				Rotation = 0,
+				Visible = false,
+				ZIndex = 6,
+				Parent = trackerGui,
+			})
+			addTextStroke(arrow, 1.6)
+			local label = makeLabel({
+				Name = "Label",
+				Text = "",
+				Font = FONT_BOLD,
+				TextSize = 11,
+				TextColor3 = Color3.fromRGB(255, 255, 255),
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.fromOffset(0, 0),
+				Size = UDim2.fromOffset(180, 16),
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextYAlignment = Enum.TextYAlignment.Center,
+				Visible = false,
+				ZIndex = 6,
+				Parent = trackerGui,
+			})
+			addTextStroke(label, 1.8)
+			table.insert(trackerMarkers, {marker = marker, arrow = arrow, label = label})
+		end
+		return #trackerMarkers > 0
+	end
+
+	local function updateTrackers()
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return
+		end
+		if #trackerMarkers == 0 and not ensureTrackerMarkers() then
+			return
+		end
+		local viewport = camera.ViewportSize
+		local width = tonumber(viewport.X) or 0
+		local height = tonumber(viewport.Y) or 0
+		if width <= 0 or height <= 0 then
+			return
+		end
+		local centerX = width * 0.5
+		local centerY = height * 0.5
+		local okCamPos, cameraPosition = pcall(function()
+			return camera.CFrame.Position
+		end)
+		if not okCamPos then
+			cameraPosition = Vector3.new(0, 0, 0)
+		end
+		local used = 0
+		for _, record in pairs(records) do
+			if record.bodyHidden == true or record.hiddenSpot == true then
+				local character = record.character
+				local position: any = nil
+				if character then
+					local okRoot, root = pcall(function()
+						return character:FindFirstChild("HumanoidRootPart")
+					end)
+					if okRoot and isBasePart(root) then
+						local okPos, rootPosition = pcall(function()
+							return root.Position
+						end)
+						if okPos and rootPosition then
+							position = rootPosition
+						end
+					end
+					if not position then
+						local okPivot, pivot = pcall(function()
+							return character:GetPivot().Position
+						end)
+						if okPivot and pivot then
+							position = pivot
+						end
+					end
+				end
+				if position then
+					used = used + 1
+					if used <= #trackerMarkers then
+						local slot = trackerMarkers[used]
+						local worldPos = position + Vector3.new(0, 1.5, 0)
+						local okProj, screenPos, onScreen, behind = pcall(function()
+							return camera:WorldToViewportPoint(worldPos)
+						end)
+						if okProj and screenPos then
+							local sx = tonumber(screenPos.X) or 0
+							local sy = tonumber(screenPos.Y) or 0
+							if behind == true then
+								sx = width - sx
+								sy = height - sy
+							end
+							local dx = sx - centerX
+							local dy = sy - centerY
+							local onScreenNow = onScreen == true and behind ~= true and sx >= 0 and sx <= width and sy >= 0 and sy <= height
+							local display = record.displayName
+							if type(display) ~= "string" or #display == 0 then
+								display = record.userName
+							end
+							if type(display) ~= "string" or #display == 0 then
+								display = "Hidden"
+							end
+							local distance = 0
+							pcall(function()
+								distance = math.floor((position - cameraPosition).Magnitude + 0.5)
+							end)
+							local label = slot.label
+							label.Text = display .. "   " .. tostring(distance) .. " studs"
+							label.Visible = true
+							local marker = slot.marker
+							marker.Visible = true
+							local arrow = slot.arrow
+							if onScreenNow then
+								marker.Position = UDim2.fromOffset(sx, sy)
+								label.Position = UDim2.fromOffset(sx, sy + 14)
+								arrow.Visible = false
+							else
+								if dx == 0 and dy == 0 then
+									dy = -1
+								end
+								local limitX = math.max(24, centerX - 40)
+								local limitY = math.max(24, centerY - 44)
+								local scaleX = math.huge
+								local scaleY = math.huge
+								if dx ~= 0 then
+									scaleX = limitX / math.abs(dx)
+								end
+								if dy ~= 0 then
+									scaleY = limitY / math.abs(dy)
+								end
+								local edgeScale = math.min(scaleX, scaleY)
+								local px = centerX + dx * edgeScale
+								local py = centerY + dy * edgeScale
+								local length = math.sqrt(dx * dx + dy * dy)
+								local nx = 0
+								local ny = -1
+								if length > 0 then
+									nx = dx / length
+									ny = dy / length
+								end
+								marker.Position = UDim2.fromOffset(px, py)
+								label.Position = UDim2.fromOffset(px, py + 14)
+								arrow.Visible = true
+								arrow.Position = UDim2.fromOffset(px + nx * 18, py + ny * 18)
+								arrow.Rotation = math.deg(math.atan2(dy, dx))
+							end
+						end
+					end
+				end
+			end
+		end
+		for index = used + 1, #trackerMarkers do
+			local slot = trackerMarkers[index]
+			if slot then
+				slot.marker.Visible = false
+				slot.arrow.Visible = false
+				slot.label.Visible = false
+			end
 		end
 	end
 
@@ -7099,19 +7437,19 @@ end
 		end
 		record.invisParts = nil
 		record.bodyHidden = false
-		record.underMap = false
+		record.hiddenSpot = false
 		if record.highlight then
 			destroyInstance(record.highlight)
 			record.highlight = nil
 		end
 	end
 
-	local function ensureInvis(character: any, record: any, bodyFlag: boolean, underFlag: boolean)
+	local function ensureInvis(character: any, record: any, bodyFlag: boolean, spotFlag: boolean)
 		if bodyFlag then
 			record.bodyHidden = true
 		end
-		record.underMap = underFlag == true
-		if record.bodyHidden ~= true and record.underMap ~= true then
+		record.hiddenSpot = spotFlag == true
+		if record.bodyHidden ~= true and record.hiddenSpot ~= true then
 			undoInvis(record, true)
 			return
 		end
@@ -7213,7 +7551,7 @@ end
 					local realHead = findRealHead(character, record)
 					local headVisible = headIsVisible(realHead)
 					local nameHidden = nameLooksHidden(humanoid)
-					if record and record.suppressed and record.bodyHidden ~= true and record.underMap ~= true then
+					if record and record.suppressed and record.bodyHidden ~= true and record.hiddenSpot ~= true then
 						local okDist, distance = pcall(function()
 							return humanoid.NameDisplayDistance
 						end)
@@ -7237,26 +7575,31 @@ end
 						end
 					end
 					local invisFlag = false
-					local underFlag = false
+					local spotFlag = false
 					if EXTRA.invisEnabled == true then
 						if bodyInvisible(character) then
 							invisFlag = true
-						end
-						if characterUnderMap(character) then
-							underFlag = true
 						end
 					end
 					if record and record.bodyHidden == true then
 						invisFlag = true
 					end
-					local needed = headFlag or invisFlag or underFlag
+					if EXTRA.invisEnabled == true and invisFlag ~= true and not (record and record.bodyHidden == true) then
+						spotFlag = characterOccluded(character)
+					end
+					local needed = headFlag or invisFlag or spotFlag
 					if record and not needed then
 						dropRecord(character, false)
 						record = nil
 					end
 					if needed and not record then
-						record = {character = character, humanoid = humanoid}
+						local display, userName = playerNames(player)
+						record = {character = character, humanoid = humanoid, player = player, displayName = display, userName = userName}
 						records[character] = record
+					elseif record then
+						local display, userName = playerNames(player)
+						record.displayName = display
+						record.userName = userName
 					end
 					if record then
 						if headFlag and EXTRA.enabled == true then
@@ -7264,13 +7607,13 @@ end
 						elseif record.headRestored then
 							undoHead(record, true)
 						end
-						if EXTRA.invisEnabled == true and (invisFlag or underFlag) then
-							ensureInvis(character, record, invisFlag, underFlag)
-						elseif record.bodyHidden or record.underMap or record.highlight or record.invisParts then
+						if EXTRA.invisEnabled == true and (invisFlag or spotFlag) then
+							ensureInvis(character, record, invisFlag, spotFlag)
+						elseif record.bodyHidden or record.hiddenSpot or record.highlight or record.invisParts then
 							undoInvis(record, true)
 						end
-						local alwaysOnTop = record.bodyHidden == true or record.underMap == true
-						if record.headRestored or record.bodyHidden or record.underMap or headFlag then
+						local alwaysOnTop = record.bodyHidden == true or record.hiddenSpot == true
+						if record.headRestored or record.bodyHidden or record.hiddenSpot or headFlag then
 							ensureName(character, player, record, humanoid, realHead, alwaysOnTop)
 						elseif record.billboard or record.suppressed then
 							undoName(record, true)
@@ -7288,16 +7631,22 @@ end
 		publish(false)
 	end
 
-	renderConnection = RunService.Heartbeat:Connect(function()
-		if unloaded then
-			return
-		end
-		for _, record in pairs(records) do
-			if record.bodyHidden == true then
-				applyReveal(record)
+	local okRender, renderSignal = pcall(function()
+		return RunService.RenderStepped:Connect(function()
+			if unloaded then
+				return
 			end
-		end
+			for _, record in pairs(records) do
+				if record.bodyHidden == true then
+					applyReveal(record)
+				end
+			end
+			pcall(updateTrackers)
+		end)
 	end)
+	if okRender and renderSignal then
+		renderConnection = renderSignal
+	end
 
 	EXTRA.setEnabled = function(enabled: any)
 		EXTRA.enabled = enabled == true
@@ -7323,8 +7672,7 @@ end
 		publish(true)
 	end
 
-	local previousDestroy = guiCallbacks.destroy
-	guiCallbacks.destroy = function()
+	local function shutdownExtras()
 		pcall(function()
 			cleanupAll(true)
 		end)
@@ -7334,6 +7682,16 @@ end
 			end)
 			renderConnection = nil
 		end
+		if trackerGui then
+			destroyInstance(trackerGui)
+			trackerGui = nil
+		end
+		trackerMarkers = {}
+	end
+
+	local previousDestroy = guiCallbacks.destroy
+	guiCallbacks.destroy = function()
+		shutdownExtras()
 		if type(previousDestroy) == "function" then
 			pcall(previousDestroy)
 		end
@@ -7344,14 +7702,6 @@ end
 			pcall(scanOnce)
 			task.wait(scanInterval)
 		end
-		pcall(function()
-			cleanupAll(true)
-		end)
-		if renderConnection then
-			pcall(function()
-				renderConnection:Disconnect()
-			end)
-			renderConnection = nil
-		end
+		shutdownExtras()
 	end)
 end)()
