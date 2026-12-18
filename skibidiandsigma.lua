@@ -2662,37 +2662,19 @@ end
 local EXTRA: any = {}
 
 EXTRA.enabled = true
-EXTRA.restoreHead = true
-EXTRA.restoreName = true
-EXTRA.restoreHealth = true
-EXTRA.watched = 0
-EXTRA.found = 0
-EXTRA.restored = 0
-EXTRA.entries = {}
+EXTRA.invisEnabled = true
 EXTRA.refresh = function() end
 EXTRA.scanNow = function() end
 EXTRA.setEnabled = function(enabled: any)
 	EXTRA.enabled = enabled == true
 end
-EXTRA.setRestoreHead = function(value: any)
-	EXTRA.restoreHead = value == true
-end
-EXTRA.setRestoreName = function(value: any)
-	EXTRA.restoreName = value == true
-end
-EXTRA.setRestoreHealth = function(value: any)
-	EXTRA.restoreHealth = value == true
+EXTRA.setInvisEnabled = function(enabled: any)
+	EXTRA.invisEnabled = enabled == true
 end
 EXTRA.stats = function()
 	return {
 		enabled = EXTRA.enabled == true,
-		restoreHead = EXTRA.restoreHead == true,
-		restoreName = EXTRA.restoreName == true,
-		restoreHealth = EXTRA.restoreHealth == true,
-		watched = tonumber(EXTRA.watched) or 0,
-		found = tonumber(EXTRA.found) or 0,
-		restored = tonumber(EXTRA.restored) or 0,
-		entries = EXTRA.entries or {},
+		invisEnabled = EXTRA.invisEnabled == true,
 	}
 end
 
@@ -3229,7 +3211,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 2.8",
+		Text = "BUILD 2.9",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3626,7 +3608,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v2.8",
+		Text = "v2.9",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -4718,27 +4700,27 @@ local function buildGui()
 	W.extraPage = makePage("extra")
 	pageHeader(W.extraPage, "03", "EXTRA", "TOOLS AND WATCHERS")
 	do
-		local hero = makePanel(W.extraPage, 24, 82, 640, 150, true, 9)
-		W.extraHero = hero
-		local rail = makeInstance("Frame", {
+		local headCard = makePanel(W.extraPage, 24, 82, 640, 150, true, 9)
+		W.extraHero = headCard
+		local headRail = makeInstance("Frame", {
 			BackgroundColor3 = COLORS.Accent,
 			BorderSizePixel = 0,
 			Position = UDim2.fromOffset(0, 0),
 			Size = UDim2.fromOffset(3, 150),
 			ZIndex = 2,
-			Parent = hero,
+			Parent = headCard,
 		})
-		makeGradient(rail, COLORS.AccentHover, COLORS.AccentDeep, 90)
-		local icon = makeInstance("Frame", {
+		makeGradient(headRail, COLORS.AccentHover, COLORS.AccentDeep, 90)
+		local headIcon = makeInstance("Frame", {
 			BackgroundColor3 = COLORS.Accent,
 			BorderSizePixel = 0,
 			Position = UDim2.fromOffset(18, 22),
 			Size = UDim2.fromOffset(48, 48),
 			ZIndex = 4,
-			Parent = hero,
+			Parent = headCard,
 		})
-		rounded(icon, 8)
-		stroked(icon, COLORS.AccentHover, 1)
+		rounded(headIcon, 8)
+		stroked(headIcon, COLORS.AccentHover, 1)
 		makeLabel({
 			Text = "AH",
 			Font = FONT_HEAD,
@@ -4748,7 +4730,7 @@ local function buildGui()
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			ZIndex = 5,
-			Parent = icon,
+			Parent = headIcon,
 		})
 		makeLabel({
 			Text = "ANTI HEADLESS",
@@ -4758,27 +4740,27 @@ local function buildGui()
 			Position = UDim2.fromOffset(82, 10),
 			Size = UDim2.fromOffset(340, 30),
 			ZIndex = 4,
-			Parent = hero,
+			Parent = headCard,
 		})
 		makeLabel({
-			Text = "Restores the head and native nametag for Headless emote users.",
+			Text = "Restores heads, nametags and health bars for Headless users.",
 			Font = FONT_BODY,
 			TextSize = 10,
 			TextColor3 = COLORS.Muted,
 			Position = UDim2.fromOffset(82, 42),
-			Size = UDim2.fromOffset(360, 13),
+			Size = UDim2.fromOffset(380, 13),
 			ZIndex = 4,
-			Parent = hero,
+			Parent = headCard,
 		})
 		makeLabel({
-			Text = "Client-side only. Skips anyone already showing a head and name.",
+			Text = "Head mesh, overhead name and health bar always restore together.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
 			Position = UDim2.fromOffset(82, 58),
-			Size = UDim2.fromOffset(370, 12),
+			Size = UDim2.fromOffset(380, 12),
 			ZIndex = 4,
-			Parent = hero,
+			Parent = headCard,
 		})
 		W.extraStateLabel = makeLabel({
 			Text = "ON",
@@ -4789,7 +4771,7 @@ local function buildGui()
 			Size = UDim2.fromOffset(58, 26),
 			TextXAlignment = Enum.TextXAlignment.Right,
 			ZIndex = 4,
-			Parent = hero,
+			Parent = headCard,
 		})
 		W.extraSwitch = makeButton({
 			Text = "",
@@ -4797,7 +4779,7 @@ local function buildGui()
 			Position = UDim2.fromOffset(548, 24),
 			Size = UDim2.fromOffset(68, 32),
 			ZIndex = 5,
-			Parent = hero,
+			Parent = headCard,
 		})
 		rounded(W.extraSwitch, 16)
 		W.extraSwitchStroke = stroked(W.extraSwitch, COLORS.AccentHover, 1)
@@ -4842,22 +4824,26 @@ local function buildGui()
 			Position = UDim2.fromOffset(16, 88),
 			Size = UDim2.fromOffset(608, 1),
 			ZIndex = 2,
-			Parent = hero,
+			Parent = headCard,
 		})
-		W.extraChips = {}
-		local function makeChip(key: any, text: any, x: any, width: any)
+		local headChips = {
+			{label = "HEAD MESH", x = 16, width = 96},
+			{label = "OVERHEAD NAME", x = 118, width = 124},
+			{label = "HEALTH BAR", x = 248, width = 102},
+		}
+		for _, info in ipairs(headChips) do
 			local chip = makeInstance("Frame", {
-				BackgroundColor3 = COLORS.BaseDeep,
+				BackgroundColor3 = COLORS.AccentTint,
 				BorderSizePixel = 0,
-				Position = UDim2.fromOffset(x, 100),
-				Size = UDim2.fromOffset(width, 22),
+				Position = UDim2.fromOffset(info.x, 100),
+				Size = UDim2.fromOffset(info.width, 22),
 				ZIndex = 4,
-				Parent = hero,
+				Parent = headCard,
 			})
 			rounded(chip, 5)
-			local stroke = stroked(chip, COLORS.StrokeSoft, 1)
+			stroked(chip, COLORS.AccentDeep, 1)
 			local dot = makeInstance("Frame", {
-				BackgroundColor3 = COLORS.Dim,
+				BackgroundColor3 = COLORS.Accent,
 				BorderSizePixel = 0,
 				Position = UDim2.fromOffset(9, 8),
 				Size = UDim2.fromOffset(6, 6),
@@ -4865,345 +4851,183 @@ local function buildGui()
 				Parent = chip,
 			})
 			rounded(dot, 3)
-			local label = makeLabel({
-				Text = text,
+			makeLabel({
+				Text = info.label,
 				Font = FONT_BOLD,
 				TextSize = 8,
-				TextColor3 = COLORS.Dim,
+				TextColor3 = COLORS.AccentSoft,
 				Position = UDim2.fromOffset(21, 5),
-				Size = UDim2.fromOffset(width - 26, 12),
+				Size = UDim2.fromOffset(info.width - 26, 12),
 				ZIndex = 5,
 				Parent = chip,
 			})
-			W.extraChips[key] = {frame = chip, stroke = stroke, dot = dot, label = label}
 		end
-		makeChip("head", "HEAD MESH", 16, 96)
-		makeChip("name", "OVERHEAD NAME", 118, 124)
-		makeChip("health", "HEALTH BAR", 248, 102)
-		W.extraScanButton, W.extraScanStroke, W.extraScanLabel = makeKeycap(hero, 516, 96, 108, 40, 15)
-		W.extraScanLabel.Text = "RESCAN"
-		W.extraScanButton.MouseEnter:Connect(function()
-			playTween(W.extraScanButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover})
-			playTween(W.extraScanStroke, 0.16, {Color = COLORS.AccentSoft})
-		end)
-		W.extraScanButton.MouseLeave:Connect(function()
-			playTween(W.extraScanButton, 0.18, {BackgroundColor3 = COLORS.Raised})
-			playTween(W.extraScanStroke, 0.18, {Color = COLORS.Stroke})
-		end)
-		W.extraScanButton.MouseButton1Click:Connect(function()
-			pcall(function()
-				EXTRA.scanNow()
-			end)
-		end)
 		makeLabel({
-			Text = "Watches for missing heads or hidden tags every 0.25s.",
+			Text = "All three restores are always active while this switch is on.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
 			Position = UDim2.fromOffset(16, 130),
 			Size = UDim2.fromOffset(470, 12),
 			ZIndex = 4,
-			Parent = hero,
+			Parent = headCard,
 		})
 
-		local restoreCard = makePanel(W.extraPage, 24, 244, 312, 142, false, 8)
-		W.extraRestoreCard = restoreCard
-		makeLabel({
-			Text = "01",
-			Font = FONT_HEAD,
-			TextSize = 12,
-			TextColor3 = COLORS.AccentSoft,
-			Position = UDim2.fromOffset(16, 12),
-			Size = UDim2.fromOffset(20, 16),
-			ZIndex = 3,
-			Parent = restoreCard,
+		local invisCard = makePanel(W.extraPage, 24, 244, 640, 150, true, 9)
+		W.invisHero = invisCard
+		local invisRail = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Accent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.fromOffset(3, 150),
+			ZIndex = 2,
+			Parent = invisCard,
 		})
+		makeGradient(invisRail, COLORS.AccentHover, COLORS.AccentDeep, 90)
+		local invisIcon = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Accent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(18, 22),
+			Size = UDim2.fromOffset(48, 48),
+			ZIndex = 4,
+			Parent = invisCard,
+		})
+		rounded(invisIcon, 8)
+		stroked(invisIcon, COLORS.AccentHover, 1)
 		makeLabel({
-			Text = "RESTORE",
+			Text = "IV",
 			Font = FONT_HEAD,
-			TextSize = 17,
+			TextSize = 20,
 			TextColor3 = COLORS.Text,
-			Position = UDim2.fromOffset(38, 9),
-			Size = UDim2.fromOffset(200, 22),
-			ZIndex = 3,
-			Parent = restoreCard,
-		})
-		makeInstance("Frame", {
-			BackgroundColor3 = COLORS.StrokeSoft,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(16, 36),
-			Size = UDim2.fromOffset(280, 1),
-			ZIndex = 2,
-			Parent = restoreCard,
-		})
-		W.extraMini = {}
-		local function makeMiniSwitch(key: any, titleText: any, subText: any, y: any)
-			makeLabel({
-				Text = titleText,
-				Font = FONT_BOLD,
-				TextSize = 10,
-				TextColor3 = COLORS.Text,
-				Position = UDim2.fromOffset(16, y),
-				Size = UDim2.fromOffset(200, 13),
-				ZIndex = 3,
-				Parent = restoreCard,
-			})
-			makeLabel({
-				Text = subText,
-				Font = FONT_BODY,
-				TextSize = 9,
-				TextColor3 = COLORS.Dim,
-				Position = UDim2.fromOffset(16, y + 13),
-				Size = UDim2.fromOffset(220, 12),
-				ZIndex = 3,
-				Parent = restoreCard,
-			})
-			local button = makeButton({
-				Text = "",
-				BackgroundColor3 = COLORS.SurfaceHi,
-				Position = UDim2.fromOffset(256, y + 5),
-				Size = UDim2.fromOffset(42, 22),
-				ZIndex = 4,
-				Parent = restoreCard,
-			})
-			rounded(button, 11)
-			local stroke = stroked(button, COLORS.Stroke, 1)
-			attachPress(button)
-			local knob = makeInstance("Frame", {
-				BackgroundColor3 = COLORS.Muted,
-				BorderSizePixel = 0,
-				Position = UDim2.fromOffset(3, 3),
-				Size = UDim2.fromOffset(16, 16),
-				ZIndex = 5,
-				Parent = button,
-			})
-			rounded(knob, 8)
-			makeGradient(knob, Color3.fromRGB(255, 255, 255), Color3.fromRGB(206, 208, 216), 90)
-			button.MouseButton1Click:Connect(function()
-				pcall(function()
-					if key == "head" then
-						EXTRA.setRestoreHead(not EXTRA.restoreHead)
-					elseif key == "name" then
-						EXTRA.setRestoreName(not EXTRA.restoreName)
-					else
-						EXTRA.setRestoreHealth(not EXTRA.restoreHealth)
-					end
-				end)
-			end)
-			W.extraMini[key] = {button = button, stroke = stroke, knob = knob}
-		end
-		makeMiniSwitch("head", "HEAD MESH", "Clone or reveal the missing head.", 46)
-		makeMiniSwitch("name", "OVERHEAD NAME", "Roblox style display name and handle.", 78)
-		makeMiniSwitch("health", "HEALTH BAR", "Green bar under the restored name.", 110)
-
-		local scanCard = makePanel(W.extraPage, 352, 244, 312, 142, false, 8)
-		W.extraScanCard = scanCard
-		makeLabel({
-			Text = "02",
-			Font = FONT_HEAD,
-			TextSize = 12,
-			TextColor3 = COLORS.AccentSoft,
-			Position = UDim2.fromOffset(16, 12),
-			Size = UDim2.fromOffset(20, 16),
-			ZIndex = 3,
-			Parent = scanCard,
+			Size = UDim2.fromScale(1, 1),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			ZIndex = 5,
+			Parent = invisIcon,
 		})
 		makeLabel({
-			Text = "SCANNER",
+			Text = "ANTI INVISIBILITY",
 			Font = FONT_HEAD,
-			TextSize = 17,
+			TextSize = 23,
 			TextColor3 = COLORS.Text,
-			Position = UDim2.fromOffset(38, 9),
-			Size = UDim2.fromOffset(200, 22),
-			ZIndex = 3,
-			Parent = scanCard,
-		})
-		makeInstance("Frame", {
-			BackgroundColor3 = COLORS.StrokeSoft,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(16, 36),
-			Size = UDim2.fromOffset(280, 1),
-			ZIndex = 2,
-			Parent = scanCard,
-		})
-		local function makeStat(x: any, caption: any, value: any, color: any)
-			makeLabel({
-				Text = caption,
-				Font = FONT_BOLD,
-				TextSize = 8,
-				TextColor3 = COLORS.Dim,
-				Position = UDim2.fromOffset(x, 46),
-				Size = UDim2.fromOffset(88, 11),
-				ZIndex = 3,
-				Parent = scanCard,
-			})
-			return makeLabel({
-				Text = value,
-				Font = FONT_HEAD,
-				TextSize = 24,
-				TextColor3 = color,
-				Position = UDim2.fromOffset(x, 58),
-				Size = UDim2.fromOffset(88, 30),
-				ZIndex = 3,
-				Parent = scanCard,
-			})
-		end
-		W.extraWatchedLabel = makeStat(16, "WATCHED", "0", COLORS.Text)
-		W.extraFoundLabel = makeStat(112, "FOUND", "0", COLORS.AccentSoft)
-		W.extraRestoredLabel = makeStat(208, "RESTORED", "0", COLORS.Success)
-		makeInstance("Frame", {
-			BackgroundColor3 = COLORS.StrokeSoft,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(106, 48),
-			Size = UDim2.fromOffset(1, 34),
-			ZIndex = 2,
-			Parent = scanCard,
-		})
-		makeInstance("Frame", {
-			BackgroundColor3 = COLORS.StrokeSoft,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(202, 48),
-			Size = UDim2.fromOffset(1, 34),
-			ZIndex = 2,
-			Parent = scanCard,
-		})
-		makeInstance("Frame", {
-			BackgroundColor3 = COLORS.StrokeSoft,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(16, 99),
-			Size = UDim2.fromOffset(280, 1),
-			ZIndex = 2,
-			Parent = scanCard,
+			Position = UDim2.fromOffset(82, 10),
+			Size = UDim2.fromOffset(380, 30),
+			ZIndex = 4,
+			Parent = invisCard,
 		})
 		makeLabel({
-			Text = "Live scan every 0.25s. Local view only.",
+			Text = "Reveals players hidden by game bugs or invisibility tricks.",
+			Font = FONT_BODY,
+			TextSize = 10,
+			TextColor3 = COLORS.Muted,
+			Position = UDim2.fromOffset(82, 42),
+			Size = UDim2.fromOffset(380, 13),
+			ZIndex = 4,
+			Parent = invisCard,
+		})
+		makeLabel({
+			Text = "Full avatar, nametag, health bar and live animation tracking.",
 			Font = FONT_BODY,
 			TextSize = 9,
 			TextColor3 = COLORS.Dim,
-			Position = UDim2.fromOffset(16, 110),
-			Size = UDim2.fromOffset(280, 12),
-			ZIndex = 3,
-			Parent = scanCard,
+			Position = UDim2.fromOffset(82, 58),
+			Size = UDim2.fromOffset(380, 12),
+			ZIndex = 4,
+			Parent = invisCard,
 		})
-
-		local listCard = makePanel(W.extraPage, 24, 398, 640, 130, false, 8)
-		W.extraListCard = listCard
-		makeLabel({
-			Text = "03",
+		W.invisStateLabel = makeLabel({
+			Text = "ON",
 			Font = FONT_HEAD,
-			TextSize = 12,
+			TextSize = 22,
 			TextColor3 = COLORS.AccentSoft,
-			Position = UDim2.fromOffset(16, 12),
-			Size = UDim2.fromOffset(20, 16),
-			ZIndex = 3,
-			Parent = listCard,
-		})
-		makeLabel({
-			Text = "CURRENTLY RESTORED",
-			Font = FONT_HEAD,
-			TextSize = 17,
-			TextColor3 = COLORS.Text,
-			Position = UDim2.fromOffset(38, 9),
-			Size = UDim2.fromOffset(320, 22),
-			ZIndex = 3,
-			Parent = listCard,
-		})
-		makeLabel({
-			Text = "LOCAL VIEW ONLY",
-			Font = FONT_BOLD,
-			TextSize = 8,
-			TextColor3 = COLORS.Dim,
-			Position = UDim2.fromOffset(400, 15),
-			Size = UDim2.fromOffset(224, 11),
+			Position = UDim2.fromOffset(462, 26),
+			Size = UDim2.fromOffset(58, 26),
 			TextXAlignment = Enum.TextXAlignment.Right,
-			ZIndex = 3,
-			Parent = listCard,
+			ZIndex = 4,
+			Parent = invisCard,
 		})
+		W.invisSwitch = makeButton({
+			Text = "",
+			BackgroundColor3 = COLORS.Accent,
+			Position = UDim2.fromOffset(548, 24),
+			Size = UDim2.fromOffset(68, 32),
+			ZIndex = 5,
+			Parent = invisCard,
+		})
+		rounded(W.invisSwitch, 16)
+		W.invisSwitchStroke = stroked(W.invisSwitch, COLORS.AccentHover, 1)
+		attachPress(W.invisSwitch)
+		W.invisKnob = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Text,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(39, 3),
+			Size = UDim2.fromOffset(26, 26),
+			ZIndex = 6,
+			Parent = W.invisSwitch,
+		})
+		rounded(W.invisKnob, 13)
+		makeGradient(W.invisKnob, Color3.fromRGB(255, 255, 255), Color3.fromRGB(206, 208, 216), 90)
+		W.invisSwitch:SetAttribute("On", true)
+		W.invisSwitch.MouseEnter:Connect(function()
+			if W.invisSwitch:GetAttribute("On") ~= false then
+				playTween(W.invisSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
+				playTween(W.invisSwitchStroke, 0.14, {Color = COLORS.Text})
+			else
+				playTween(W.invisSwitch, 0.14, {BackgroundColor3 = COLORS.SurfaceTop})
+				playTween(W.invisSwitchStroke, 0.14, {Color = COLORS.Muted})
+			end
+		end)
+		W.invisSwitch.MouseLeave:Connect(function()
+			if W.invisSwitch:GetAttribute("On") ~= false then
+				playTween(W.invisSwitch, 0.18, {BackgroundColor3 = COLORS.Accent})
+				playTween(W.invisSwitchStroke, 0.18, {Color = COLORS.AccentHover})
+			else
+				playTween(W.invisSwitch, 0.18, {BackgroundColor3 = COLORS.SurfaceHi})
+				playTween(W.invisSwitchStroke, 0.18, {Color = COLORS.Stroke})
+			end
+		end)
+		W.invisSwitch.MouseButton1Click:Connect(function()
+			pcall(function()
+				EXTRA.setInvisEnabled(not EXTRA.invisEnabled)
+			end)
+		end)
 		makeInstance("Frame", {
 			BackgroundColor3 = COLORS.StrokeSoft,
 			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(16, 36),
+			Position = UDim2.fromOffset(16, 88),
 			Size = UDim2.fromOffset(608, 1),
 			ZIndex = 2,
-			Parent = listCard,
+			Parent = invisCard,
 		})
-		W.extraRows = {}
-		for index = 1, 3 do
-			local row = makeInstance("Frame", {
-				BackgroundColor3 = Color3.fromRGB(11, 13, 18),
-				BorderSizePixel = 0,
-				Position = UDim2.fromOffset(16, 44 + (index - 1) * 25),
-				Size = UDim2.fromOffset(608, 22),
-				Visible = false,
-				ZIndex = 3,
-				Parent = listCard,
-			})
-			rounded(row, 5)
-			local rowStroke = stroked(row, COLORS.StrokeSoft, 1)
-			local dot = makeInstance("Frame", {
-				BackgroundColor3 = COLORS.Success,
-				BorderSizePixel = 0,
-				Position = UDim2.fromOffset(10, 8),
-				Size = UDim2.fromOffset(6, 6),
-				ZIndex = 4,
-				Parent = row,
-			})
-			rounded(dot, 3)
-			local nameLabel = makeLabel({
-				Text = "",
-				Font = FONT_BOLD,
-				TextSize = 11,
-				TextColor3 = COLORS.Text,
-				Position = UDim2.fromOffset(24, 3),
-				Size = UDim2.fromOffset(200, 16),
-				TextTruncate = Enum.TextTruncate.AtEnd,
-				ZIndex = 4,
-				Parent = row,
-			})
-			local handleLabel = makeLabel({
-				Text = "",
-				Font = FONT_BODY,
-				TextSize = 10,
-				TextColor3 = COLORS.Dim,
-				Position = UDim2.fromOffset(232, 3),
-				Size = UDim2.fromOffset(210, 16),
-				TextTruncate = Enum.TextTruncate.AtEnd,
-				ZIndex = 4,
-				Parent = row,
-			})
-			local tag = makeInstance("Frame", {
-				BackgroundColor3 = COLORS.AccentTint,
-				BorderSizePixel = 0,
-				Position = UDim2.fromOffset(504, 2),
-				Size = UDim2.fromOffset(94, 18),
-				ZIndex = 4,
-				Parent = row,
-			})
-			rounded(tag, 4)
-			local tagStroke = stroked(tag, COLORS.AccentDeep, 1)
-			local tagLabel = makeLabel({
-				Text = "",
-				Font = FONT_BOLD,
-				TextSize = 8,
-				TextColor3 = COLORS.AccentSoft,
-				Size = UDim2.fromScale(1, 1),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				ZIndex = 5,
-				Parent = tag,
-			})
-			W.extraRows[index] = {frame = row, stroke = rowStroke, dot = dot, name = nameLabel, handle = handleLabel, tag = tag, tagStroke = tagStroke, tagLabel = tagLabel}
-		end
-		W.extraEmptyLabel = makeLabel({
-			Text = "No headless players found yet. The scanner is watching.",
+		makeLabel({
+			Text = "Forces body parts visible and outlines the model through walls.",
 			Font = FONT_BODY,
-			TextSize = 10,
+			TextSize = 9,
 			TextColor3 = COLORS.Dim,
-			Position = UDim2.fromOffset(16, 76),
-			Size = UDim2.fromOffset(608, 14),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			ZIndex = 3,
-			Parent = listCard,
+			Position = UDim2.fromOffset(16, 100),
+			Size = UDim2.fromOffset(560, 12),
+			ZIndex = 4,
+			Parent = invisCard,
+		})
+		makeLabel({
+			Text = "Players hiding under the map stay tracked by outline and tag.",
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(16, 116),
+			Size = UDim2.fromOffset(560, 12),
+			ZIndex = 4,
+			Parent = invisCard,
+		})
+		makeLabel({
+			Text = "Local view only. No movement or game state is changed.",
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(16, 132),
+			Size = UDim2.fromOffset(560, 12),
+			ZIndex = 4,
+			Parent = invisCard,
 		})
 	end
 
@@ -5220,7 +5044,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 2.8",
+		Text = "BUILD 2.9",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5417,7 +5241,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v2.8",
+		Text = "v2.9",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -6357,77 +6181,20 @@ local function buildGui()
 
 	W.refreshers.extra = function(state: any)
 		local data = state or EXTRA.stats()
-		local on = data.enabled == true
-		W.extraSwitch:SetAttribute("On", on)
-		playTween(W.extraSwitch, 0.2, {BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceHi})
-		playTween(W.extraSwitchStroke, 0.2, {Color = on and COLORS.AccentHover or COLORS.Stroke})
-		playTween(W.extraKnob, 0.22, {Position = UDim2.fromOffset(on and 39 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
-		W.extraStateLabel.Text = on and "ON" or "OFF"
-		playTween(W.extraStateLabel, 0.2, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
-		local chipActive = {
-			head = on and data.restoreHead == true,
-			name = on and data.restoreName == true,
-			health = on and data.restoreHealth == true,
-		}
-		for key, entry in pairs(W.extraChips) do
-			local active = chipActive[key] == true
-			playTween(entry.frame, 0.18, {BackgroundColor3 = active and COLORS.AccentTint or COLORS.BaseDeep})
-			playTween(entry.stroke, 0.18, {Color = active and COLORS.AccentDeep or COLORS.StrokeSoft})
-			playTween(entry.dot, 0.18, {BackgroundColor3 = active and COLORS.Accent or COLORS.Dim})
-			playTween(entry.label, 0.18, {TextColor3 = active and COLORS.AccentSoft or COLORS.Dim})
-		end
-		local miniStates = {
-			head = data.restoreHead == true,
-			name = data.restoreName == true,
-			health = data.restoreHealth == true,
-		}
-		for key, entry in pairs(W.extraMini) do
-			local active = miniStates[key] == true
-			entry.button:SetAttribute("On", active)
-			playTween(entry.button, 0.18, {BackgroundColor3 = active and COLORS.Accent or COLORS.SurfaceHi})
-			playTween(entry.stroke, 0.18, {Color = active and COLORS.AccentHover or COLORS.Stroke})
-			playTween(entry.knob, 0.2, {Position = UDim2.fromOffset(active and 23 or 3, 3), BackgroundColor3 = active and COLORS.Text or COLORS.Muted})
-		end
-		W.extraWatchedLabel.Text = tostring(math.max(0, tonumber(data.watched) or 0))
-		W.extraFoundLabel.Text = tostring(math.max(0, tonumber(data.found) or 0))
-		W.extraRestoredLabel.Text = tostring(math.max(0, tonumber(data.restored) or 0))
-		local entries = data.entries
-		if type(entries) ~= "table" then
-			entries = {}
-		end
-		local rowCount = 0
-		for index = 1, 3 do
-			local row = W.extraRows[index]
-			local entry = entries[index]
-			if row and entry then
-				rowCount = rowCount + 1
-				row.frame.Visible = true
-				local display = tostring(entry.displayName or "")
-				local userName = tostring(entry.userName or "")
-				if display == "" then
-					display = userName ~= "" and userName or "Unknown"
-				end
-				row.name.Text = display
-				row.handle.Text = userName ~= "" and ("@" .. userName) or ""
-				local tagText = entry.tag
-				if type(tagText) ~= "string" or #tagText == 0 then
-					local parts = {}
-					if entry.head then
-						table.insert(parts, "HEAD")
-					end
-					if entry.name then
-						table.insert(parts, "NAME")
-					end
-					tagText = #parts > 0 and table.concat(parts, " + ") or "RESTORED"
-				end
-				row.tagLabel.Text = tagText
-			elseif row then
-				row.frame.Visible = false
-			end
-		end
-		if W.extraEmptyLabel then
-			W.extraEmptyLabel.Visible = rowCount == 0
-		end
+		local headOn = data.enabled == true
+		W.extraSwitch:SetAttribute("On", headOn)
+		playTween(W.extraSwitch, 0.2, {BackgroundColor3 = headOn and COLORS.Accent or COLORS.SurfaceHi})
+		playTween(W.extraSwitchStroke, 0.2, {Color = headOn and COLORS.AccentHover or COLORS.Stroke})
+		playTween(W.extraKnob, 0.22, {Position = UDim2.fromOffset(headOn and 39 or 3, 3), BackgroundColor3 = headOn and COLORS.Text or COLORS.Muted})
+		W.extraStateLabel.Text = headOn and "ON" or "OFF"
+		playTween(W.extraStateLabel, 0.2, {TextColor3 = headOn and COLORS.AccentSoft or COLORS.Muted})
+		local invisOn = data.invisEnabled == true
+		W.invisSwitch:SetAttribute("On", invisOn)
+		playTween(W.invisSwitch, 0.2, {BackgroundColor3 = invisOn and COLORS.Accent or COLORS.SurfaceHi})
+		playTween(W.invisSwitchStroke, 0.2, {Color = invisOn and COLORS.AccentHover or COLORS.Stroke})
+		playTween(W.invisKnob, 0.22, {Position = UDim2.fromOffset(invisOn and 39 or 3, 3), BackgroundColor3 = invisOn and COLORS.Text or COLORS.Muted})
+		W.invisStateLabel.Text = invisOn and "ON" or "OFF"
+		playTween(W.invisStateLabel, 0.2, {TextColor3 = invisOn and COLORS.AccentSoft or COLORS.Muted})
 	end
 	EXTRA.refresh = W.refreshers.extra
 
@@ -6544,10 +6311,10 @@ end
 (function()
 	local scanInterval = 0.25
 	local records: any = {}
-	local counters: any = {watched = 0, found = 0, restored = 0}
-	local lastEntries: any = {}
-	local lastFingerprint = ""
 	local localPlayer = Players.LocalPlayer
+	local lastState = ""
+	local underMapY = -25
+	local renderConnection: any = nil
 
 	local function collectPlayers(): any
 		local ok, list = pcall(function()
@@ -6569,6 +6336,46 @@ end
 		return ok and result == true
 	end
 
+	local function destroyInstance(value: any)
+		if value then
+			pcall(function()
+				value:Destroy()
+			end)
+		end
+	end
+
+	local function playerNames(player: any): (string, string)
+		local ok, displayName, userName = pcall(function()
+			return player.DisplayName, player.Name
+		end)
+		local display = ""
+		local user = ""
+		if ok then
+			display = tostring(displayName or "")
+			user = tostring(userName or "")
+		end
+		if display:match("^%s*$") ~= nil then
+			display = user
+		end
+		return display, user
+	end
+
+	local function aliveHumanoid(character: any): any
+		local ok, humanoid = pcall(function()
+			return character:FindFirstChildOfClass("Humanoid")
+		end)
+		if not ok or not humanoid then
+			return nil
+		end
+		local okHealth, health = pcall(function()
+			return humanoid.Health
+		end)
+		if okHealth and (tonumber(health) or 0) <= 0 then
+			return nil
+		end
+		return humanoid
+	end
+
 	local function headIsVisible(part: any): boolean
 		if not isBasePart(part) then
 			return false
@@ -6579,9 +6386,7 @@ end
 		if not ok then
 			return false
 		end
-		local t = tonumber(transparency) or 0
-		local m = tonumber(modifier) or 0
-		return t < 0.95 and m < 0.95
+		return (tonumber(transparency) or 0) < 0.95 and (tonumber(modifier) or 0) < 0.95
 	end
 
 	local function findRealHead(character: any, record: any): any
@@ -6613,22 +6418,6 @@ end
 		return nil
 	end
 
-	local function aliveHumanoid(character: any): any
-		local ok, humanoid = pcall(function()
-			return character:FindFirstChildOfClass("Humanoid")
-		end)
-		if not ok or not humanoid then
-			return nil
-		end
-		local okHealth, health = pcall(function()
-			return humanoid.Health
-		end)
-		if okHealth and (tonumber(health) or 0) <= 0 then
-			return nil
-		end
-		return humanoid
-	end
-
 	local function nameLooksHidden(humanoid: any): boolean
 		local ok, distance, displayName = pcall(function()
 			return humanoid.NameDisplayDistance, humanoid.DisplayName
@@ -6644,124 +6433,58 @@ end
 		return text:match("^%s*$") ~= nil
 	end
 
-	local function playerNames(player: any): (string, string)
-		local ok, displayName, userName = pcall(function()
-			return player.DisplayName, player.Name
+	local function coreParts(character: any): any
+		local parts: any = {}
+		local ok, children = pcall(function()
+			return character:GetChildren()
 		end)
-		local display = ""
-		local user = ""
-		if ok then
-			display = tostring(displayName or "")
-			user = tostring(userName or "")
+		if not ok or type(children) ~= "table" then
+			return parts
 		end
-		if display:match("^%s*$") ~= nil then
-			display = user
-		end
-		return display, user
-	end
-
-	local function destroyInstance(value: any)
-		if value then
-			pcall(function()
-				value:Destroy()
-			end)
-		end
-	end
-
-	local function restoreNameDistances(record: any, fallbackPositive: boolean)
-		local humanoid = record.humanoid
-		if not humanoid or not record.suppressed then
-			return
-		end
-		local savedName = record.originalNameDistance
-		local savedHealth = record.originalHealthDistance
-		pcall(function()
-			if fallbackPositive then
-				local currentName = tonumber(humanoid.NameDisplayDistance) or 0
-				if currentName <= 0 then
-					local saved = tonumber(savedName)
-					humanoid.NameDisplayDistance = (saved ~= nil and saved > 0) and saved or 100
-				end
-				local currentHealth = tonumber(humanoid.HealthDisplayDistance) or 0
-				if currentHealth <= 0 then
-					local saved = tonumber(savedHealth)
-					humanoid.HealthDisplayDistance = (saved ~= nil and saved > 0) and saved or 100
-				end
-			else
-				if savedName ~= nil then
-					humanoid.NameDisplayDistance = savedName
-				end
-				if savedHealth ~= nil then
-					humanoid.HealthDisplayDistance = savedHealth
-				end
-			end
-		end)
-		record.suppressed = false
-		record.originalNameDistance = nil
-		record.originalHealthDistance = nil
-	end
-
-	local function undoName(record: any, revert: boolean)
-		if record.billboard then
-			destroyInstance(record.billboard)
-			record.billboard = nil
-		end
-		record.ui = nil
-		if record.suppressed then
-			restoreNameDistances(record, not revert)
-		end
-		record.nameRestored = false
-	end
-
-	local function undoHead(record: any, writeBack: boolean)
-		if record.neck and record.fakeHead then
-			local neck = record.neck
-			local fake = record.fakeHead
-			pcall(function()
-				if neck.Part1 == fake then
-					neck.Part1 = nil
-				end
-			end)
-		end
-		if record.fakeHead then
-			destroyInstance(record.fakeHead)
-			record.fakeHead = nil
-		end
-		record.neck = nil
-		record.weld = nil
-		if writeBack and record.originalHead and record.originalTransparency ~= nil then
-			local headPart = record.originalHead
-			local originalTransparency = record.originalTransparency
-			local originalModifier = record.originalModifier
-			pcall(function()
-				headPart.Transparency = originalTransparency
-			end)
-			if originalModifier ~= nil then
-				pcall(function()
-					headPart.LocalTransparencyModifier = originalModifier
-				end)
+		for _, child in ipairs(children) do
+			if isBasePart(child) then
+				table.insert(parts, child)
 			end
 		end
-		record.originalHead = nil
-		record.originalTransparency = nil
-		record.originalModifier = nil
-		record.headRestored = false
+		return parts
 	end
 
-	local function dropRecord(character: any, revert: boolean)
-		local record = records[character]
-		if not record then
-			return
+	local function bodyInvisible(character: any): boolean
+		local parts = coreParts(character)
+		if #parts == 0 then
+			return false
 		end
-		records[character] = nil
-		undoName(record, revert)
-		undoHead(record, revert)
+		for _, part in ipairs(parts) do
+			if headIsVisible(part) then
+				return false
+			end
+		end
+		return true
 	end
 
-	local function cleanupAll(revert: boolean)
-		for character in pairs(records) do
-			dropRecord(character, revert)
+	local function characterUnderMap(character: any): boolean
+		local okRoot, root = pcall(function()
+			return character:FindFirstChild("HumanoidRootPart")
+		end)
+		if not okRoot or not isBasePart(root) then
+			return false
 		end
+		local okPos, position = pcall(function()
+			return root.Position
+		end)
+		if not okPos or not position then
+			return false
+		end
+		if (tonumber(position.Y) or 0) >= underMapY then
+			return false
+		end
+		local okHit, hit = pcall(function()
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = {character}
+			return workspace:Raycast(position, Vector3.new(0, 400, 0), params)
+		end)
+		return okHit and hit ~= nil
 	end
 
 	local function addTextStroke(label: any, thickness: number)
@@ -6798,14 +6521,14 @@ end
 		return 3
 	end
 
-	local function createBillboard(record: any, player: any, adornee: any): any
+	local function createBillboard(record: any, player: any, adornee: any, alwaysOnTop: boolean): any
 		if not adornee then
 			return nil
 		end
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "SigmaExtraNameTag"
 		gui.Size = UDim2.fromOffset(240, 46)
-		gui.AlwaysOnTop = false
+		gui.AlwaysOnTop = alwaysOnTop == true
 		gui.LightInfluence = 0
 		gui.ClipsDescendants = false
 		gui.ResetOnSpawn = false
@@ -6887,18 +6610,21 @@ end
 		return gui
 	end
 
-	local function updateBillboard(record: any, player: any, humanoid: any)
+	local function updateBillboard(record: any, player: any, humanoid: any, alwaysOnTop: boolean)
 		local ui = record.ui
 		if not ui then
 			return
+		end
+		if record.billboard then
+			pcall(function()
+				record.billboard.AlwaysOnTop = alwaysOnTop == true
+			end)
 		end
 		local display, userName = playerNames(player)
 		local hasHandle = userName ~= "" and display ~= userName
 		ui.name.Text = display
 		ui.handle.Text = hasHandle and ("@" .. userName) or ""
 		ui.handle.Visible = hasHandle
-		local showHealth = EXTRA.restoreHealth == true
-		ui.barBack.Visible = showHealth
 		if hasHandle then
 			ui.name.Position = UDim2.fromOffset(0, 0)
 			ui.handle.Position = UDim2.fromOffset(0, 19)
@@ -6907,18 +6633,16 @@ end
 			ui.name.Position = UDim2.fromOffset(0, 5)
 			ui.barBack.Position = UDim2.new(0.5, -62, 0, 28)
 		end
-		if showHealth then
-			local ok, health, maxHealth = pcall(function()
-				return humanoid.Health, humanoid.MaxHealth
-			end)
-			local h = ok and (tonumber(health) or 0) or 0
-			local m = ok and (tonumber(maxHealth) or 100) or 100
-			local ratio = 0
-			if m > 0 then
-				ratio = math.clamp(h / m, 0, 1)
-			end
-			ui.barFill.Size = UDim2.fromOffset(math.floor(ratio * 122 + 0.5), 5)
+		local ok, health, maxHealth = pcall(function()
+			return humanoid.Health, humanoid.MaxHealth
+		end)
+		local h = ok and (tonumber(health) or 0) or 0
+		local m = ok and (tonumber(maxHealth) or 100) or 100
+		local ratio = 0
+		if m > 0 then
+			ratio = math.clamp(h / m, 0, 1)
 		end
+		ui.barFill.Size = UDim2.fromOffset(math.floor(ratio * 122 + 0.5), 5)
 	end
 
 	local function findHeadTemplate(): any
@@ -7125,6 +6849,41 @@ end
 		return head
 	end
 
+	local function undoHead(record: any, writeBack: boolean)
+		if record.neck and record.fakeHead then
+			local neck = record.neck
+			local fake = record.fakeHead
+			pcall(function()
+				if neck.Part1 == fake then
+					neck.Part1 = nil
+				end
+			end)
+		end
+		if record.fakeHead then
+			destroyInstance(record.fakeHead)
+			record.fakeHead = nil
+		end
+		record.neck = nil
+		record.weld = nil
+		if writeBack and record.originalHead and record.originalTransparency ~= nil then
+			local headPart = record.originalHead
+			local originalTransparency = record.originalTransparency
+			local originalModifier = record.originalModifier
+			pcall(function()
+				headPart.Transparency = originalTransparency
+			end)
+			if originalModifier ~= nil then
+				pcall(function()
+					headPart.LocalTransparencyModifier = originalModifier
+				end)
+			end
+		end
+		record.originalHead = nil
+		record.originalTransparency = nil
+		record.originalModifier = nil
+		record.headRestored = false
+	end
+
 	local function ensureHead(character: any, record: any, humanoid: any, realHead: any, headVisible: boolean)
 		if record.fakeHead and record.fakeHead.Parent ~= character then
 			record.fakeHead = nil
@@ -7137,12 +6896,6 @@ end
 			record.originalTransparency = nil
 			record.originalModifier = nil
 			record.headRestored = false
-		end
-		if EXTRA.restoreHead ~= true then
-			if record.headRestored or record.fakeHead or record.originalHead then
-				undoHead(record, true)
-			end
-			return
 		end
 		if not record.headRestored then
 			if realHead then
@@ -7172,104 +6925,264 @@ end
 		elseif record.originalHead then
 			local originalHead = record.originalHead
 			pcall(function()
-				if (tonumber(originalHead.Transparency) or 0) >= 0.95 then
+				if (tonumber(originalHead.Transparency) or 0) > 0 then
 					originalHead.Transparency = 0
 				end
-				if (tonumber(originalHead.LocalTransparencyModifier) or 0) >= 0.95 then
+				if (tonumber(originalHead.LocalTransparencyModifier) or 0) > 0 then
 					originalHead.LocalTransparencyModifier = 0
 				end
 			end)
 		end
 	end
 
-	local function ensureName(character: any, player: any, record: any, humanoid: any, realHead: any)
+	local function undoName(record: any, revert: boolean)
+		if record.billboard then
+			destroyInstance(record.billboard)
+			record.billboard = nil
+		end
+		record.ui = nil
+		if record.suppressed then
+			local humanoid = record.humanoid
+			if humanoid then
+				local savedName = record.originalNameDistance
+				local savedHealth = record.originalHealthDistance
+				pcall(function()
+					if revert then
+						if savedName ~= nil then
+							humanoid.NameDisplayDistance = savedName
+						end
+						if savedHealth ~= nil then
+							humanoid.HealthDisplayDistance = savedHealth
+						end
+					else
+						if savedName ~= nil and (tonumber(savedName) or 0) > 0 then
+							humanoid.NameDisplayDistance = savedName
+						elseif (tonumber(humanoid.NameDisplayDistance) or 0) <= 0 then
+							humanoid.NameDisplayDistance = 100
+						end
+						if savedHealth ~= nil and (tonumber(savedHealth) or 0) > 0 then
+							humanoid.HealthDisplayDistance = savedHealth
+						elseif (tonumber(humanoid.HealthDisplayDistance) or 0) <= 0 then
+							humanoid.HealthDisplayDistance = 100
+						end
+					end
+				end)
+			end
+			record.suppressed = false
+			record.originalNameDistance = nil
+			record.originalHealthDistance = nil
+		end
+		record.nameRestored = false
+	end
+
+	local function ensureName(character: any, player: any, record: any, humanoid: any, realHead: any, alwaysOnTop: boolean)
 		if record.billboard and record.billboard.Parent == nil then
 			record.billboard = nil
 			record.ui = nil
 			record.nameRestored = false
 		end
-		if EXTRA.restoreName ~= true then
-			if record.billboard or record.suppressed then
-				undoName(record, true)
-			end
+		local adornee: any = record.fakeHead
+		if not adornee and record.originalHead and record.originalHead.Parent == character then
+			adornee = record.originalHead
+		end
+		if not adornee and realHead and realHead.Parent == character then
+			adornee = realHead
+		end
+		if not adornee then
+			adornee = character:FindFirstChild("Head") or character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso") or character:FindFirstChild("HumanoidRootPart")
+		end
+		if not adornee then
+			record.nameRestored = false
 			return
 		end
 		if not record.billboard then
-			local adornee: any = record.fakeHead
-			if not adornee and record.originalHead and record.originalHead.Parent == character then
-				adornee = record.originalHead
-			end
-			if not adornee and realHead and realHead.Parent == character then
-				adornee = realHead
-			end
-			if not adornee then
-				adornee = character:FindFirstChild("Head") or character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso") or character:FindFirstChild("HumanoidRootPart")
-			end
-			if adornee then
-				local gui = createBillboard(record, player, adornee)
-				if gui then
-					if not record.suppressed then
-						record.originalNameDistance = humanoid.NameDisplayDistance
-						record.originalHealthDistance = humanoid.HealthDisplayDistance
-						record.suppressed = true
-					end
-					record.nameRestored = true
+			local gui = createBillboard(record, player, adornee, alwaysOnTop)
+			if gui then
+				if not record.suppressed then
+					record.originalNameDistance = humanoid.NameDisplayDistance
+					record.originalHealthDistance = humanoid.HealthDisplayDistance
+					record.suppressed = true
 				end
+				record.nameRestored = true
 			end
+		elseif record.billboard.Parent ~= adornee then
+			pcall(function()
+				record.billboard.Parent = adornee
+				record.billboard.StudsOffset = Vector3.new(0, billboardOffsetY(adornee), 0)
+			end)
 		end
 		if record.billboard then
 			if record.suppressed then
 				pcall(function()
-					if (tonumber(humanoid.NameDisplayDistance) or 0) ~= 0 then
+					if (tonumber(humanoid.NameDisplayDistance) or 0) > 0 then
 						humanoid.NameDisplayDistance = 0
 					end
-					if (tonumber(humanoid.HealthDisplayDistance) or 0) ~= 0 then
+					if (tonumber(humanoid.HealthDisplayDistance) or 0) > 0 then
 						humanoid.HealthDisplayDistance = 0
 					end
 				end)
 			end
-			updateBillboard(record, player, humanoid)
+			updateBillboard(record, player, humanoid, alwaysOnTop)
 		else
 			record.nameRestored = false
 		end
 	end
 
-	local function entryTag(record: any): string
-		local hasHead = record.headRestored == true
-		local hasName = record.nameRestored == true
-		if hasHead and hasName then
-			return "HEAD + NAME"
+	local function revealParts(character: any, record: any)
+		if type(record.invisParts) ~= "table" then
+			record.invisParts = {}
 		end
-		if hasHead then
-			return "HEAD"
+		local ok, descendants = pcall(function()
+			return character:GetDescendants()
+		end)
+		if not ok or type(descendants) ~= "table" then
+			return
 		end
-		if hasName then
-			return "NAME"
+		for _, value in ipairs(descendants) do
+			if isBasePart(value) then
+				local okT, transparency = pcall(function()
+					return value.Transparency
+				end)
+				local okM, modifier = pcall(function()
+					return value.LocalTransparencyModifier
+				end)
+				local t = okT and (tonumber(transparency) or 0) or 0
+				local m = okM and (tonumber(modifier) or 0) or 0
+				if t > 0 or m > 0 then
+					if record.invisParts[value] == nil then
+						record.invisParts[value] = {transparency = t, modifier = m}
+					end
+					pcall(function()
+						value.Transparency = 0
+						value.LocalTransparencyModifier = 0
+					end)
+				end
+			end
 		end
-		return ""
+	end
+
+	local function ensureHighlight(character: any, record: any)
+		if record.highlight and record.highlight.Parent ~= nil then
+			pcall(function()
+				record.highlight.Adornee = character
+			end)
+			return
+		end
+		local ok, highlight = pcall(function()
+			local created = Instance.new("Highlight")
+			created.Name = "SigmaExtraOutline"
+			created.Adornee = character
+			created.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			created.FillColor = Color3.fromRGB(255, 45, 63)
+			created.FillTransparency = 0.82
+			created.OutlineColor = Color3.fromRGB(255, 92, 102)
+			created.OutlineTransparency = 0.05
+			created.Parent = character
+			return created
+		end)
+		if ok and highlight then
+			record.highlight = highlight
+		end
+	end
+
+	local function undoInvis(record: any, restore: boolean)
+		if type(record.invisParts) == "table" then
+			for part in pairs(record.invisParts) do
+				local saved = record.invisParts[part]
+				if restore and saved and part.Parent ~= nil then
+					pcall(function()
+						part.Transparency = saved.transparency
+						part.LocalTransparencyModifier = saved.modifier
+					end)
+				end
+			end
+		end
+		record.invisParts = nil
+		record.bodyHidden = false
+		record.underMap = false
+		if record.highlight then
+			destroyInstance(record.highlight)
+			record.highlight = nil
+		end
+	end
+
+	local function ensureInvis(character: any, record: any, bodyFlag: boolean, underFlag: boolean)
+		if bodyFlag then
+			record.bodyHidden = true
+		end
+		record.underMap = underFlag == true
+		if record.bodyHidden ~= true and record.underMap ~= true then
+			undoInvis(record, true)
+			return
+		end
+		if record.bodyHidden == true then
+			revealParts(character, record)
+		end
+		ensureHighlight(character, record)
+	end
+
+	local function applyReveal(record: any)
+		if type(record.invisParts) ~= "table" then
+			return
+		end
+		for part in pairs(record.invisParts) do
+			if part.Parent ~= nil then
+				pcall(function()
+					if (tonumber(part.Transparency) or 0) > 0 then
+						part.Transparency = 0
+					end
+					if (tonumber(part.LocalTransparencyModifier) or 0) > 0 then
+						part.LocalTransparencyModifier = 0
+					end
+				end)
+			end
+		end
+	end
+
+	local function pruneRecord(character: any, record: any)
+		if record.fakeHead and record.fakeHead.Parent ~= character then
+			record.fakeHead = nil
+			record.neck = nil
+			record.weld = nil
+			record.headRestored = false
+		end
+		if record.originalHead and record.originalHead.Parent ~= character then
+			record.originalHead = nil
+			record.originalTransparency = nil
+			record.originalModifier = nil
+			record.headRestored = false
+		end
+		if record.billboard and record.billboard.Parent == nil then
+			record.billboard = nil
+			record.ui = nil
+			record.nameRestored = false
+		end
+		if record.highlight and record.highlight.Parent == nil then
+			record.highlight = nil
+		end
+	end
+
+	local function dropRecord(character: any, revert: boolean)
+		local record = records[character]
+		if not record then
+			return
+		end
+		records[character] = nil
+		undoName(record, revert)
+		undoHead(record, revert)
+		undoInvis(record, revert)
+	end
+
+	local function cleanupAll(revert: boolean)
+		for character in pairs(records) do
+			dropRecord(character, revert)
+		end
 	end
 
 	local function publish(force: boolean)
-		local keys: any = {}
-		for _, entry in ipairs(lastEntries) do
-			table.insert(keys, tostring(entry.displayName or "") .. "|" .. tostring(entry.userName or "") .. "|" .. tostring(entry.tag or ""))
-		end
-		local signature = table.concat({
-			EXTRA.enabled == true and "1" or "0",
-			EXTRA.restoreHead == true and "1" or "0",
-			EXTRA.restoreName == true and "1" or "0",
-			EXTRA.restoreHealth == true and "1" or "0",
-			tostring(counters.watched),
-			tostring(counters.found),
-			tostring(counters.restored),
-			table.concat(keys, ","),
-		}, ";")
-		EXTRA.watched = counters.watched
-		EXTRA.found = counters.found
-		EXTRA.restored = counters.restored
-		EXTRA.entries = lastEntries
-		if force or signature ~= lastFingerprint then
-			lastFingerprint = signature
+		local signature = (EXTRA.enabled == true and "1" or "0") .. "|" .. (EXTRA.invisEnabled == true and "1" or "0")
+		if force or signature ~= lastState then
+			lastState = signature
 			pcall(function()
 				EXTRA.refresh(EXTRA.stats())
 			end)
@@ -7282,13 +7195,6 @@ end
 		end
 		local playerList = collectPlayers()
 		local seen: any = {}
-		local watched = 0
-		local found = 0
-		local restored = 0
-		local entries: any = {}
-		if EXTRA.enabled ~= true then
-			cleanupAll(true)
-		end
 		for _, player in ipairs(playerList) do
 			local okCharacter, character = pcall(function()
 				return player.Character
@@ -7296,78 +7202,78 @@ end
 			if okCharacter and character and player ~= localPlayer and character ~= (localPlayer and localPlayer.Character) then
 				local humanoid = aliveHumanoid(character)
 				if humanoid then
-					watched = watched + 1
 					local record = records[character]
 					if record and record.humanoid ~= humanoid then
 						dropRecord(character, false)
 						record = nil
 					end
 					if record then
-						if record.fakeHead and record.fakeHead.Parent ~= character then
-							record.fakeHead = nil
-							record.neck = nil
-							record.weld = nil
-							record.headRestored = false
-						end
-						if record.originalHead and record.originalHead.Parent ~= character then
-							record.originalHead = nil
-							record.originalTransparency = nil
-							record.originalModifier = nil
-							record.headRestored = false
-						end
-						if record.billboard and record.billboard.Parent == nil then
-							record.billboard = nil
-							record.ui = nil
-							record.nameRestored = false
-						end
-						if record.suppressed then
-							local okDist, dist = pcall(function()
-								return humanoid.NameDisplayDistance
-							end)
-							if okDist and (tonumber(dist) or 0) > 0 then
-								dropRecord(character, false)
-								record = nil
-							end
-						end
+						pruneRecord(character, record)
 					end
 					local realHead = findRealHead(character, record)
 					local headVisible = headIsVisible(realHead)
 					local nameHidden = nameLooksHidden(humanoid)
-					if record and headVisible then
-						local ours = record.originalHead == realHead and record.originalTransparency ~= nil and (tonumber(record.originalTransparency) or 0) >= 0.95
-						if not ours then
+					if record and record.suppressed and record.bodyHidden ~= true and record.underMap ~= true then
+						local okDist, distance = pcall(function()
+							return humanoid.NameDisplayDistance
+						end)
+						if okDist and (tonumber(distance) or 0) > 0 then
 							dropRecord(character, false)
 							record = nil
+							realHead = findRealHead(character, nil)
+							headVisible = headIsVisible(realHead)
+							nameHidden = nameLooksHidden(humanoid)
 						end
 					end
-					local flagged = false
-					if record then
-						flagged = true
-					elseif realHead == nil or (not headVisible and nameHidden) then
-						flagged = true
-						if EXTRA.enabled == true then
-							record = {character = character, humanoid = humanoid}
-							records[character] = record
-						end
-					end
-					if flagged then
-						found = found + 1
-						if record and EXTRA.enabled == true then
-							ensureHead(character, record, humanoid, realHead, headVisible)
-							ensureName(character, player, record, humanoid, realHead)
-							if record.headRestored or record.nameRestored then
-								restored = restored + 1
-								if #entries < 12 then
-									local display, userName = playerNames(player)
-									table.insert(entries, {
-										displayName = display,
-										userName = userName,
-										tag = entryTag(record),
-										head = record.headRestored == true,
-										name = record.nameRestored == true,
-									})
-								end
+					local headFlag = false
+					if EXTRA.enabled == true then
+						headFlag = realHead == nil or (not headVisible and nameHidden)
+						if record and record.headRestored then
+							if record.fakeHead and record.fakeHead.Parent == character then
+								headFlag = true
+							elseif record.originalHead and record.originalHead.Parent == character and headIsVisible(record.originalHead) then
+								headFlag = true
 							end
+						end
+					end
+					local invisFlag = false
+					local underFlag = false
+					if EXTRA.invisEnabled == true then
+						if bodyInvisible(character) then
+							invisFlag = true
+						end
+						if characterUnderMap(character) then
+							underFlag = true
+						end
+					end
+					if record and record.bodyHidden == true then
+						invisFlag = true
+					end
+					local needed = headFlag or invisFlag or underFlag
+					if record and not needed then
+						dropRecord(character, false)
+						record = nil
+					end
+					if needed and not record then
+						record = {character = character, humanoid = humanoid}
+						records[character] = record
+					end
+					if record then
+						if headFlag and EXTRA.enabled == true then
+							ensureHead(character, record, humanoid, realHead, headVisible)
+						elseif record.headRestored then
+							undoHead(record, true)
+						end
+						if EXTRA.invisEnabled == true and (invisFlag or underFlag) then
+							ensureInvis(character, record, invisFlag, underFlag)
+						elseif record.bodyHidden or record.underMap or record.highlight or record.invisParts then
+							undoInvis(record, true)
+						end
+						local alwaysOnTop = record.bodyHidden == true or record.underMap == true
+						if record.headRestored or record.bodyHidden or record.underMap or headFlag then
+							ensureName(character, player, record, humanoid, realHead, alwaysOnTop)
+						elseif record.billboard or record.suppressed then
+							undoName(record, true)
 						end
 					end
 					seen[character] = true
@@ -7379,25 +7285,20 @@ end
 				dropRecord(character, false)
 			end
 		end
-		counters.watched = watched
-		counters.found = found
-		counters.restored = restored
-		lastEntries = entries
 		publish(false)
 	end
 
-	EXTRA.stats = function()
-		return {
-			enabled = EXTRA.enabled == true,
-			restoreHead = EXTRA.restoreHead == true,
-			restoreName = EXTRA.restoreName == true,
-			restoreHealth = EXTRA.restoreHealth == true,
-			watched = counters.watched,
-			found = counters.found,
-			restored = counters.restored,
-			entries = lastEntries,
-		}
-	end
+	renderConnection = RunService.Heartbeat:Connect(function()
+		if unloaded then
+			return
+		end
+		for _, record in pairs(records) do
+			if record.bodyHidden == true then
+				applyReveal(record)
+			end
+		end
+	end)
+
 	EXTRA.setEnabled = function(enabled: any)
 		EXTRA.enabled = enabled == true
 		if unloaded then
@@ -7406,24 +7307,8 @@ end
 		pcall(scanOnce)
 		publish(true)
 	end
-	EXTRA.setRestoreHead = function(value: any)
-		EXTRA.restoreHead = value == true
-		if unloaded then
-			return
-		end
-		pcall(scanOnce)
-		publish(true)
-	end
-	EXTRA.setRestoreName = function(value: any)
-		EXTRA.restoreName = value == true
-		if unloaded then
-			return
-		end
-		pcall(scanOnce)
-		publish(true)
-	end
-	EXTRA.setRestoreHealth = function(value: any)
-		EXTRA.restoreHealth = value == true
+	EXTRA.setInvisEnabled = function(enabled: any)
+		EXTRA.invisEnabled = enabled == true
 		if unloaded then
 			return
 		end
@@ -7443,6 +7328,12 @@ end
 		pcall(function()
 			cleanupAll(true)
 		end)
+		if renderConnection then
+			pcall(function()
+				renderConnection:Disconnect()
+			end)
+			renderConnection = nil
+		end
 		if type(previousDestroy) == "function" then
 			pcall(previousDestroy)
 		end
@@ -7456,9 +7347,11 @@ end
 		pcall(function()
 			cleanupAll(true)
 		end)
-		lastEntries = {}
-		counters.watched = 0
-		counters.found = 0
-		counters.restored = 0
+		if renderConnection then
+			pcall(function()
+				renderConnection:Disconnect()
+			end)
+			renderConnection = nil
+		end
 	end)
 end)()
