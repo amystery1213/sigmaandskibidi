@@ -3387,41 +3387,40 @@ local function buildGui()
 	})
 	local autoSwitch = makeButton({
 		Text = "",
-		BackgroundColor3 = COLORS.BaseDeep,
-		Position = UDim2.fromOffset(550, 39),
-		Size = UDim2.fromOffset(66, 28),
+		BackgroundColor3 = COLORS.SurfaceHi,
+		Position = UDim2.fromOffset(548, 37),
+		Size = UDim2.fromOffset(68, 32),
 		ZIndex = 5,
 		Parent = masterCard,
 	})
-	rounded(autoSwitch, 6)
+	rounded(autoSwitch, 16)
 	local autoSwitchStroke = stroked(autoSwitch, COLORS.Stroke, 1)
 	attachPress(autoSwitch)
 	local autoKnob = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.SurfaceTop,
+		BackgroundColor3 = COLORS.Muted,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(3, 3),
-		Size = UDim2.fromOffset(28, 22),
+		Size = UDim2.fromOffset(26, 26),
 		ZIndex = 6,
 		Parent = autoSwitch,
 	})
-	rounded(autoKnob, 4)
-	local autoKnobStroke = stroked(autoKnob, COLORS.Stroke, 1)
+	rounded(autoKnob, 13)
 	autoSwitch.MouseEnter:Connect(function()
 		if autoSwitch:GetAttribute("On") == true then
-			playTween(autoSwitchStroke, 0.14, {Color = COLORS.Accent})
-			playTween(autoKnob, 0.14, {BackgroundColor3 = COLORS.AccentHover})
+			playTween(autoSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
+			playTween(autoSwitchStroke, 0.14, {Color = COLORS.Text})
 		else
+			playTween(autoSwitch, 0.14, {BackgroundColor3 = COLORS.SurfaceTop})
 			playTween(autoSwitchStroke, 0.14, {Color = COLORS.Muted})
-			playTween(autoKnob, 0.14, {BackgroundColor3 = COLORS.RaisedHover})
 		end
 	end)
 	autoSwitch.MouseLeave:Connect(function()
 		if autoSwitch:GetAttribute("On") == true then
-			playTween(autoSwitchStroke, 0.18, {Color = COLORS.AccentDeep})
-			playTween(autoKnob, 0.18, {BackgroundColor3 = COLORS.Accent})
+			playTween(autoSwitch, 0.18, {BackgroundColor3 = COLORS.Accent})
+			playTween(autoSwitchStroke, 0.18, {Color = COLORS.AccentHover})
 		else
+			playTween(autoSwitch, 0.18, {BackgroundColor3 = COLORS.SurfaceHi})
 			playTween(autoSwitchStroke, 0.18, {Color = COLORS.Stroke})
-			playTween(autoKnob, 0.18, {BackgroundColor3 = COLORS.SurfaceTop})
 		end
 	end)
 	autoSwitch.MouseButton1Click:Connect(function()
@@ -3634,41 +3633,40 @@ local function buildGui()
 	})
 	local hudSwitch = makeButton({
 		Text = "",
-		BackgroundColor3 = COLORS.BaseDeep,
-		Position = UDim2.fromOffset(574, 11),
-		Size = UDim2.fromOffset(50, 24),
+		BackgroundColor3 = COLORS.SurfaceHi,
+		Position = UDim2.fromOffset(576, 11),
+		Size = UDim2.fromOffset(48, 24),
 		ZIndex = 4,
 		Parent = flowCard,
 	})
-	rounded(hudSwitch, 5)
+	rounded(hudSwitch, 12)
 	local hudSwitchStroke = stroked(hudSwitch, COLORS.Stroke, 1)
 	attachPress(hudSwitch)
 	local hudKnob = makeInstance("Frame", {
-		BackgroundColor3 = COLORS.SurfaceTop,
+		BackgroundColor3 = COLORS.Muted,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(3, 3),
-		Size = UDim2.fromOffset(20, 18),
+		Size = UDim2.fromOffset(18, 18),
 		ZIndex = 5,
 		Parent = hudSwitch,
 	})
-	rounded(hudKnob, 4)
-	local hudKnobStroke = stroked(hudKnob, COLORS.Stroke, 1)
+	rounded(hudKnob, 9)
 	hudSwitch.MouseEnter:Connect(function()
 		if hudSwitch:GetAttribute("On") == true then
-			playTween(hudSwitchStroke, 0.14, {Color = COLORS.Accent})
-			playTween(hudKnob, 0.14, {BackgroundColor3 = COLORS.AccentHover})
+			playTween(hudSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
+			playTween(hudSwitchStroke, 0.14, {Color = COLORS.Text})
 		else
+			playTween(hudSwitch, 0.14, {BackgroundColor3 = COLORS.SurfaceTop})
 			playTween(hudSwitchStroke, 0.14, {Color = COLORS.Muted})
-			playTween(hudKnob, 0.14, {BackgroundColor3 = COLORS.RaisedHover})
 		end
 	end)
 	hudSwitch.MouseLeave:Connect(function()
 		if hudSwitch:GetAttribute("On") == true then
-			playTween(hudSwitchStroke, 0.18, {Color = COLORS.AccentDeep})
-			playTween(hudKnob, 0.18, {BackgroundColor3 = COLORS.Accent})
+			playTween(hudSwitch, 0.18, {BackgroundColor3 = COLORS.Accent})
+			playTween(hudSwitchStroke, 0.18, {Color = COLORS.AccentHover})
 		else
+			playTween(hudSwitch, 0.18, {BackgroundColor3 = COLORS.SurfaceHi})
 			playTween(hudSwitchStroke, 0.18, {Color = COLORS.Stroke})
-			playTween(hudKnob, 0.18, {BackgroundColor3 = COLORS.SurfaceTop})
 		end
 	end)
 	hudSwitch.MouseButton1Click:Connect(function()
@@ -4484,11 +4482,10 @@ local function buildGui()
 	local function refreshHudToggle()
 		local on = hudEnabled == true
 		hudSwitch:SetAttribute("On", on)
-		playTween(hudSwitch, 0.18, {BackgroundColor3 = on and COLORS.AccentTint or COLORS.BaseDeep})
-		playTween(hudSwitchStroke, 0.18, {Color = on and COLORS.AccentDeep or COLORS.Stroke})
-		playTween(hudKnob, 0.2, {Position = UDim2.fromOffset(on and 27 or 3, 3), BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceTop})
-		playTween(hudKnobStroke, 0.2, {Color = on and COLORS.AccentHover or COLORS.Stroke})
+		playTween(hudSwitch, 0.18, {BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceHi})
+		playTween(hudSwitchStroke, 0.18, {Color = on and COLORS.AccentHover or COLORS.Stroke})
 		playTween(hudStroke, 0.18, {Color = on and Color3.fromRGB(138, 30, 44) or Color3.fromRGB(78, 20, 30)})
+		playTween(hudKnob, 0.2, {Position = UDim2.fromOffset(on and 27 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
 		hudStateLabel.Text = on and "ON" or "OFF"
 		playTween(hudStateLabel, 0.18, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
 	end
@@ -4842,10 +4839,9 @@ local function buildGui()
 	refreshers.enabled = function(enabled: any)
 		local on = enabled == true
 		autoSwitch:SetAttribute("On", on)
-		playTween(autoSwitch, 0.2, {BackgroundColor3 = on and COLORS.AccentTint or COLORS.BaseDeep})
-		playTween(autoSwitchStroke, 0.2, {Color = on and COLORS.AccentDeep or COLORS.Stroke})
-		playTween(autoKnob, 0.22, {Position = UDim2.fromOffset(on and 35 or 3, 3), BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceTop})
-		playTween(autoKnobStroke, 0.22, {Color = on and COLORS.AccentHover or COLORS.Stroke})
+		playTween(autoSwitch, 0.2, {BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceHi})
+		playTween(autoSwitchStroke, 0.2, {Color = on and COLORS.AccentHover or COLORS.Stroke})
+		playTween(autoKnob, 0.22, {Position = UDim2.fromOffset(on and 39 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
 		autoStateLabel.Text = on and "ON" or "OFF"
 		playTween(autoStateLabel, 0.2, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
 		homeStateLabel.Text = on and "AUTO BLACK FLASH : ON" or "AUTO BLACK FLASH : OFF"
