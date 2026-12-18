@@ -2444,6 +2444,8 @@ local ICON_SCRIPT_B64 = [[iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAEIElEQV
 
 local ICON_GEAR_B64 = [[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]]
 
+local ICON_EXTRA_B64 = [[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]]
+
 local COLORS = {
 	Base = Color3.fromRGB(8, 9, 12),
 	BaseDeep = Color3.fromRGB(5, 6, 8),
@@ -2655,6 +2657,43 @@ local function loadEmbeddedAsset(key: any, filename: any, encoded: any)
 		return uri
 	end
 	return nil
+end
+
+local EXTRA: any = {}
+
+EXTRA.enabled = true
+EXTRA.restoreHead = true
+EXTRA.restoreName = true
+EXTRA.restoreHealth = true
+EXTRA.watched = 0
+EXTRA.found = 0
+EXTRA.restored = 0
+EXTRA.entries = {}
+EXTRA.refresh = function() end
+EXTRA.scanNow = function() end
+EXTRA.setEnabled = function(enabled: any)
+	EXTRA.enabled = enabled == true
+end
+EXTRA.setRestoreHead = function(value: any)
+	EXTRA.restoreHead = value == true
+end
+EXTRA.setRestoreName = function(value: any)
+	EXTRA.restoreName = value == true
+end
+EXTRA.setRestoreHealth = function(value: any)
+	EXTRA.restoreHealth = value == true
+end
+EXTRA.stats = function()
+	return {
+		enabled = EXTRA.enabled == true,
+		restoreHead = EXTRA.restoreHead == true,
+		restoreName = EXTRA.restoreName == true,
+		restoreHealth = EXTRA.restoreHealth == true,
+		watched = tonumber(EXTRA.watched) or 0,
+		found = tonumber(EXTRA.found) or 0,
+		restored = tonumber(EXTRA.restored) or 0,
+		entries = EXTRA.entries or {},
+	}
 end
 
 local function encodeQuery(text: any)
@@ -2876,10 +2915,12 @@ local function buildGui()
 	W.homeIconUri = loadEmbeddedAsset("ui_icon_home_png", "sigmaandskibidi_icon_home.png", ICON_HOME_B64)
 	W.scriptIconUri = loadEmbeddedAsset("ui_icon_script_png", "sigmaandskibidi_icon_script.png", ICON_SCRIPT_B64)
 	W.gearIconUri = loadEmbeddedAsset("ui_icon_gear_png", "sigmaandskibidi_icon_gear.png", ICON_GEAR_B64)
+	W.extraIconUri = loadEmbeddedAsset("ui_icon_extra_png", "sigmaandskibidi_icon_extra.png", ICON_EXTRA_B64)
 	W.refreshers = {
 		keycap = function() end,
 		mode = function(mode: any) end,
 		enabled = function(enabled: any) end,
+		extra = function(state: any) end,
 	}
 	W.modeButtons = {}
 	W.navButtons = {}
@@ -3188,7 +3229,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 2.7",
+		Text = "BUILD 2.8",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3458,7 +3499,8 @@ local function buildGui()
 
 	makeNav("home", "01", "HOME", "OVERVIEW", W.homeIconUri, 42)
 	makeNav("main", "02", "MAIN SCRIPT", "CONTROLS", W.scriptIconUri, 102)
-	makeNav("settings", "03", "SETTINGS", "INPUTS", W.gearIconUri, 162)
+	makeNav("extra", "03", "EXTRA", "ANTI HEADLESS", W.extraIconUri, 162)
+	makeNav("settings", "04", "SETTINGS", "INPUTS", W.gearIconUri, 222)
 
 	W.statusCard = makeInstance("Frame", {
 		Name = "StatusCard",
@@ -3584,7 +3626,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v2.7",
+		Text = "v2.8",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -4673,8 +4715,500 @@ local function buildGui()
 		W.refreshers.keycap()
 	end)
 
+	W.extraPage = makePage("extra")
+	pageHeader(W.extraPage, "03", "EXTRA", "TOOLS AND WATCHERS")
+	do
+		local hero = makePanel(W.extraPage, 24, 82, 640, 150, true, 9)
+		W.extraHero = hero
+		local rail = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Accent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.fromOffset(3, 150),
+			ZIndex = 2,
+			Parent = hero,
+		})
+		makeGradient(rail, COLORS.AccentHover, COLORS.AccentDeep, 90)
+		local icon = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Accent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(18, 22),
+			Size = UDim2.fromOffset(48, 48),
+			ZIndex = 4,
+			Parent = hero,
+		})
+		rounded(icon, 8)
+		stroked(icon, COLORS.AccentHover, 1)
+		makeLabel({
+			Text = "AH",
+			Font = FONT_HEAD,
+			TextSize = 20,
+			TextColor3 = COLORS.Text,
+			Size = UDim2.fromScale(1, 1),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			ZIndex = 5,
+			Parent = icon,
+		})
+		makeLabel({
+			Text = "ANTI HEADLESS",
+			Font = FONT_HEAD,
+			TextSize = 23,
+			TextColor3 = COLORS.Text,
+			Position = UDim2.fromOffset(82, 10),
+			Size = UDim2.fromOffset(340, 30),
+			ZIndex = 4,
+			Parent = hero,
+		})
+		makeLabel({
+			Text = "Restores the head and native nametag for Headless emote users.",
+			Font = FONT_BODY,
+			TextSize = 10,
+			TextColor3 = COLORS.Muted,
+			Position = UDim2.fromOffset(82, 42),
+			Size = UDim2.fromOffset(360, 13),
+			ZIndex = 4,
+			Parent = hero,
+		})
+		makeLabel({
+			Text = "Client-side only. Skips anyone already showing a head and name.",
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(82, 58),
+			Size = UDim2.fromOffset(370, 12),
+			ZIndex = 4,
+			Parent = hero,
+		})
+		W.extraStateLabel = makeLabel({
+			Text = "ON",
+			Font = FONT_HEAD,
+			TextSize = 22,
+			TextColor3 = COLORS.AccentSoft,
+			Position = UDim2.fromOffset(462, 26),
+			Size = UDim2.fromOffset(58, 26),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 4,
+			Parent = hero,
+		})
+		W.extraSwitch = makeButton({
+			Text = "",
+			BackgroundColor3 = COLORS.Accent,
+			Position = UDim2.fromOffset(548, 24),
+			Size = UDim2.fromOffset(68, 32),
+			ZIndex = 5,
+			Parent = hero,
+		})
+		rounded(W.extraSwitch, 16)
+		W.extraSwitchStroke = stroked(W.extraSwitch, COLORS.AccentHover, 1)
+		attachPress(W.extraSwitch)
+		W.extraKnob = makeInstance("Frame", {
+			BackgroundColor3 = COLORS.Text,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(39, 3),
+			Size = UDim2.fromOffset(26, 26),
+			ZIndex = 6,
+			Parent = W.extraSwitch,
+		})
+		rounded(W.extraKnob, 13)
+		makeGradient(W.extraKnob, Color3.fromRGB(255, 255, 255), Color3.fromRGB(206, 208, 216), 90)
+		W.extraSwitch:SetAttribute("On", true)
+		W.extraSwitch.MouseEnter:Connect(function()
+			if W.extraSwitch:GetAttribute("On") ~= false then
+				playTween(W.extraSwitch, 0.14, {BackgroundColor3 = COLORS.AccentHover})
+				playTween(W.extraSwitchStroke, 0.14, {Color = COLORS.Text})
+			else
+				playTween(W.extraSwitch, 0.14, {BackgroundColor3 = COLORS.SurfaceTop})
+				playTween(W.extraSwitchStroke, 0.14, {Color = COLORS.Muted})
+			end
+		end)
+		W.extraSwitch.MouseLeave:Connect(function()
+			if W.extraSwitch:GetAttribute("On") ~= false then
+				playTween(W.extraSwitch, 0.18, {BackgroundColor3 = COLORS.Accent})
+				playTween(W.extraSwitchStroke, 0.18, {Color = COLORS.AccentHover})
+			else
+				playTween(W.extraSwitch, 0.18, {BackgroundColor3 = COLORS.SurfaceHi})
+				playTween(W.extraSwitchStroke, 0.18, {Color = COLORS.Stroke})
+			end
+		end)
+		W.extraSwitch.MouseButton1Click:Connect(function()
+			pcall(function()
+				EXTRA.setEnabled(not EXTRA.enabled)
+			end)
+		end)
+		makeInstance("Frame", {
+			BackgroundColor3 = COLORS.StrokeSoft,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(16, 88),
+			Size = UDim2.fromOffset(608, 1),
+			ZIndex = 2,
+			Parent = hero,
+		})
+		W.extraChips = {}
+		local function makeChip(key: any, text: any, x: any, width: any)
+			local chip = makeInstance("Frame", {
+				BackgroundColor3 = COLORS.BaseDeep,
+				BorderSizePixel = 0,
+				Position = UDim2.fromOffset(x, 100),
+				Size = UDim2.fromOffset(width, 22),
+				ZIndex = 4,
+				Parent = hero,
+			})
+			rounded(chip, 5)
+			local stroke = stroked(chip, COLORS.StrokeSoft, 1)
+			local dot = makeInstance("Frame", {
+				BackgroundColor3 = COLORS.Dim,
+				BorderSizePixel = 0,
+				Position = UDim2.fromOffset(9, 8),
+				Size = UDim2.fromOffset(6, 6),
+				ZIndex = 5,
+				Parent = chip,
+			})
+			rounded(dot, 3)
+			local label = makeLabel({
+				Text = text,
+				Font = FONT_BOLD,
+				TextSize = 8,
+				TextColor3 = COLORS.Dim,
+				Position = UDim2.fromOffset(21, 5),
+				Size = UDim2.fromOffset(width - 26, 12),
+				ZIndex = 5,
+				Parent = chip,
+			})
+			W.extraChips[key] = {frame = chip, stroke = stroke, dot = dot, label = label}
+		end
+		makeChip("head", "HEAD MESH", 16, 96)
+		makeChip("name", "OVERHEAD NAME", 118, 124)
+		makeChip("health", "HEALTH BAR", 248, 102)
+		W.extraScanButton, W.extraScanStroke, W.extraScanLabel = makeKeycap(hero, 516, 96, 108, 40, 15)
+		W.extraScanLabel.Text = "RESCAN"
+		W.extraScanButton.MouseEnter:Connect(function()
+			playTween(W.extraScanButton, 0.16, {BackgroundColor3 = COLORS.RaisedHover})
+			playTween(W.extraScanStroke, 0.16, {Color = COLORS.AccentSoft})
+		end)
+		W.extraScanButton.MouseLeave:Connect(function()
+			playTween(W.extraScanButton, 0.18, {BackgroundColor3 = COLORS.Raised})
+			playTween(W.extraScanStroke, 0.18, {Color = COLORS.Stroke})
+		end)
+		W.extraScanButton.MouseButton1Click:Connect(function()
+			pcall(function()
+				EXTRA.scanNow()
+			end)
+		end)
+		makeLabel({
+			Text = "Watches for missing heads or hidden tags every 0.25s.",
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(16, 130),
+			Size = UDim2.fromOffset(470, 12),
+			ZIndex = 4,
+			Parent = hero,
+		})
+
+		local restoreCard = makePanel(W.extraPage, 24, 244, 312, 142, false, 8)
+		W.extraRestoreCard = restoreCard
+		makeLabel({
+			Text = "01",
+			Font = FONT_HEAD,
+			TextSize = 12,
+			TextColor3 = COLORS.AccentSoft,
+			Position = UDim2.fromOffset(16, 12),
+			Size = UDim2.fromOffset(20, 16),
+			ZIndex = 3,
+			Parent = restoreCard,
+		})
+		makeLabel({
+			Text = "RESTORE",
+			Font = FONT_HEAD,
+			TextSize = 17,
+			TextColor3 = COLORS.Text,
+			Position = UDim2.fromOffset(38, 9),
+			Size = UDim2.fromOffset(200, 22),
+			ZIndex = 3,
+			Parent = restoreCard,
+		})
+		makeInstance("Frame", {
+			BackgroundColor3 = COLORS.StrokeSoft,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(16, 36),
+			Size = UDim2.fromOffset(280, 1),
+			ZIndex = 2,
+			Parent = restoreCard,
+		})
+		W.extraMini = {}
+		local function makeMiniSwitch(key: any, titleText: any, subText: any, y: any)
+			makeLabel({
+				Text = titleText,
+				Font = FONT_BOLD,
+				TextSize = 10,
+				TextColor3 = COLORS.Text,
+				Position = UDim2.fromOffset(16, y),
+				Size = UDim2.fromOffset(200, 13),
+				ZIndex = 3,
+				Parent = restoreCard,
+			})
+			makeLabel({
+				Text = subText,
+				Font = FONT_BODY,
+				TextSize = 9,
+				TextColor3 = COLORS.Dim,
+				Position = UDim2.fromOffset(16, y + 13),
+				Size = UDim2.fromOffset(220, 12),
+				ZIndex = 3,
+				Parent = restoreCard,
+			})
+			local button = makeButton({
+				Text = "",
+				BackgroundColor3 = COLORS.SurfaceHi,
+				Position = UDim2.fromOffset(256, y + 5),
+				Size = UDim2.fromOffset(42, 22),
+				ZIndex = 4,
+				Parent = restoreCard,
+			})
+			rounded(button, 11)
+			local stroke = stroked(button, COLORS.Stroke, 1)
+			attachPress(button)
+			local knob = makeInstance("Frame", {
+				BackgroundColor3 = COLORS.Muted,
+				BorderSizePixel = 0,
+				Position = UDim2.fromOffset(3, 3),
+				Size = UDim2.fromOffset(16, 16),
+				ZIndex = 5,
+				Parent = button,
+			})
+			rounded(knob, 8)
+			makeGradient(knob, Color3.fromRGB(255, 255, 255), Color3.fromRGB(206, 208, 216), 90)
+			button.MouseButton1Click:Connect(function()
+				pcall(function()
+					if key == "head" then
+						EXTRA.setRestoreHead(not EXTRA.restoreHead)
+					elseif key == "name" then
+						EXTRA.setRestoreName(not EXTRA.restoreName)
+					else
+						EXTRA.setRestoreHealth(not EXTRA.restoreHealth)
+					end
+				end)
+			end)
+			W.extraMini[key] = {button = button, stroke = stroke, knob = knob}
+		end
+		makeMiniSwitch("head", "HEAD MESH", "Clone or reveal the missing head.", 46)
+		makeMiniSwitch("name", "OVERHEAD NAME", "Roblox style display name and handle.", 78)
+		makeMiniSwitch("health", "HEALTH BAR", "Green bar under the restored name.", 110)
+
+		local scanCard = makePanel(W.extraPage, 352, 244, 312, 142, false, 8)
+		W.extraScanCard = scanCard
+		makeLabel({
+			Text = "02",
+			Font = FONT_HEAD,
+			TextSize = 12,
+			TextColor3 = COLORS.AccentSoft,
+			Position = UDim2.fromOffset(16, 12),
+			Size = UDim2.fromOffset(20, 16),
+			ZIndex = 3,
+			Parent = scanCard,
+		})
+		makeLabel({
+			Text = "SCANNER",
+			Font = FONT_HEAD,
+			TextSize = 17,
+			TextColor3 = COLORS.Text,
+			Position = UDim2.fromOffset(38, 9),
+			Size = UDim2.fromOffset(200, 22),
+			ZIndex = 3,
+			Parent = scanCard,
+		})
+		makeInstance("Frame", {
+			BackgroundColor3 = COLORS.StrokeSoft,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(16, 36),
+			Size = UDim2.fromOffset(280, 1),
+			ZIndex = 2,
+			Parent = scanCard,
+		})
+		local function makeStat(x: any, caption: any, value: any, color: any)
+			makeLabel({
+				Text = caption,
+				Font = FONT_BOLD,
+				TextSize = 8,
+				TextColor3 = COLORS.Dim,
+				Position = UDim2.fromOffset(x, 46),
+				Size = UDim2.fromOffset(88, 11),
+				ZIndex = 3,
+				Parent = scanCard,
+			})
+			return makeLabel({
+				Text = value,
+				Font = FONT_HEAD,
+				TextSize = 24,
+				TextColor3 = color,
+				Position = UDim2.fromOffset(x, 58),
+				Size = UDim2.fromOffset(88, 30),
+				ZIndex = 3,
+				Parent = scanCard,
+			})
+		end
+		W.extraWatchedLabel = makeStat(16, "WATCHED", "0", COLORS.Text)
+		W.extraFoundLabel = makeStat(112, "FOUND", "0", COLORS.AccentSoft)
+		W.extraRestoredLabel = makeStat(208, "RESTORED", "0", COLORS.Success)
+		makeInstance("Frame", {
+			BackgroundColor3 = COLORS.StrokeSoft,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(106, 48),
+			Size = UDim2.fromOffset(1, 34),
+			ZIndex = 2,
+			Parent = scanCard,
+		})
+		makeInstance("Frame", {
+			BackgroundColor3 = COLORS.StrokeSoft,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(202, 48),
+			Size = UDim2.fromOffset(1, 34),
+			ZIndex = 2,
+			Parent = scanCard,
+		})
+		makeInstance("Frame", {
+			BackgroundColor3 = COLORS.StrokeSoft,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(16, 99),
+			Size = UDim2.fromOffset(280, 1),
+			ZIndex = 2,
+			Parent = scanCard,
+		})
+		makeLabel({
+			Text = "Live scan every 0.25s. Local view only.",
+			Font = FONT_BODY,
+			TextSize = 9,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(16, 110),
+			Size = UDim2.fromOffset(280, 12),
+			ZIndex = 3,
+			Parent = scanCard,
+		})
+
+		local listCard = makePanel(W.extraPage, 24, 398, 640, 130, false, 8)
+		W.extraListCard = listCard
+		makeLabel({
+			Text = "03",
+			Font = FONT_HEAD,
+			TextSize = 12,
+			TextColor3 = COLORS.AccentSoft,
+			Position = UDim2.fromOffset(16, 12),
+			Size = UDim2.fromOffset(20, 16),
+			ZIndex = 3,
+			Parent = listCard,
+		})
+		makeLabel({
+			Text = "CURRENTLY RESTORED",
+			Font = FONT_HEAD,
+			TextSize = 17,
+			TextColor3 = COLORS.Text,
+			Position = UDim2.fromOffset(38, 9),
+			Size = UDim2.fromOffset(320, 22),
+			ZIndex = 3,
+			Parent = listCard,
+		})
+		makeLabel({
+			Text = "LOCAL VIEW ONLY",
+			Font = FONT_BOLD,
+			TextSize = 8,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(400, 15),
+			Size = UDim2.fromOffset(224, 11),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 3,
+			Parent = listCard,
+		})
+		makeInstance("Frame", {
+			BackgroundColor3 = COLORS.StrokeSoft,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(16, 36),
+			Size = UDim2.fromOffset(608, 1),
+			ZIndex = 2,
+			Parent = listCard,
+		})
+		W.extraRows = {}
+		for index = 1, 3 do
+			local row = makeInstance("Frame", {
+				BackgroundColor3 = Color3.fromRGB(11, 13, 18),
+				BorderSizePixel = 0,
+				Position = UDim2.fromOffset(16, 44 + (index - 1) * 25),
+				Size = UDim2.fromOffset(608, 22),
+				Visible = false,
+				ZIndex = 3,
+				Parent = listCard,
+			})
+			rounded(row, 5)
+			local rowStroke = stroked(row, COLORS.StrokeSoft, 1)
+			local dot = makeInstance("Frame", {
+				BackgroundColor3 = COLORS.Success,
+				BorderSizePixel = 0,
+				Position = UDim2.fromOffset(10, 8),
+				Size = UDim2.fromOffset(6, 6),
+				ZIndex = 4,
+				Parent = row,
+			})
+			rounded(dot, 3)
+			local nameLabel = makeLabel({
+				Text = "",
+				Font = FONT_BOLD,
+				TextSize = 11,
+				TextColor3 = COLORS.Text,
+				Position = UDim2.fromOffset(24, 3),
+				Size = UDim2.fromOffset(200, 16),
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				ZIndex = 4,
+				Parent = row,
+			})
+			local handleLabel = makeLabel({
+				Text = "",
+				Font = FONT_BODY,
+				TextSize = 10,
+				TextColor3 = COLORS.Dim,
+				Position = UDim2.fromOffset(232, 3),
+				Size = UDim2.fromOffset(210, 16),
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				ZIndex = 4,
+				Parent = row,
+			})
+			local tag = makeInstance("Frame", {
+				BackgroundColor3 = COLORS.AccentTint,
+				BorderSizePixel = 0,
+				Position = UDim2.fromOffset(504, 2),
+				Size = UDim2.fromOffset(94, 18),
+				ZIndex = 4,
+				Parent = row,
+			})
+			rounded(tag, 4)
+			local tagStroke = stroked(tag, COLORS.AccentDeep, 1)
+			local tagLabel = makeLabel({
+				Text = "",
+				Font = FONT_BOLD,
+				TextSize = 8,
+				TextColor3 = COLORS.AccentSoft,
+				Size = UDim2.fromScale(1, 1),
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextYAlignment = Enum.TextYAlignment.Center,
+				ZIndex = 5,
+				Parent = tag,
+			})
+			W.extraRows[index] = {frame = row, stroke = rowStroke, dot = dot, name = nameLabel, handle = handleLabel, tag = tag, tagStroke = tagStroke, tagLabel = tagLabel}
+		end
+		W.extraEmptyLabel = makeLabel({
+			Text = "No headless players found yet. The scanner is watching.",
+			Font = FONT_BODY,
+			TextSize = 10,
+			TextColor3 = COLORS.Dim,
+			Position = UDim2.fromOffset(16, 76),
+			Size = UDim2.fromOffset(608, 14),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			ZIndex = 3,
+			Parent = listCard,
+		})
+	end
+
 	W.settingsPage = makePage("settings")
-	pageHeader(W.settingsPage, "03", "SETTINGS", "INPUTS AND INTERFACE")
+	pageHeader(W.settingsPage, "04", "SETTINGS", "INPUTS AND INTERFACE")
 	W.buildTag = makeInstance("Frame", {
 		BackgroundColor3 = COLORS.AccentTint,
 		BorderSizePixel = 0,
@@ -4686,7 +5220,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 2.7",
+		Text = "BUILD 2.8",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -4883,7 +5417,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v2.7",
+		Text = "v2.8",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -5693,8 +6227,8 @@ local function buildGui()
 	end
 
 	W.pageAnimations = {}
-	W.pageOrder = {home = 1, main = 2, settings = 3}
-	W.pageY = {home = 42, main = 102, settings = 162}
+	W.pageOrder = {home = 1, main = 2, extra = 3, settings = 4}
+	W.pageY = {home = 42, main = 102, extra = 162, settings = 222}
 	local function cancelPageTweens(pageId: any)
 		local animations = W.pageAnimations[pageId]
 		if not animations then
@@ -5737,6 +6271,11 @@ local function buildGui()
 		end
 		for navId in pairs(W.navButtons) do
 			paintNav(navId, navId == id)
+		end
+		if id == "extra" then
+			pcall(function()
+				W.refreshers.extra(EXTRA.stats())
+			end)
 		end
 	end
 
@@ -5815,6 +6354,82 @@ local function buildGui()
 		playTween(W.autoBlockStateLabel, 0.2, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
 	end
 	guiCallbacks.refreshAutoBlock = W.refreshers.autoBlock
+
+	W.refreshers.extra = function(state: any)
+		local data = state or EXTRA.stats()
+		local on = data.enabled == true
+		W.extraSwitch:SetAttribute("On", on)
+		playTween(W.extraSwitch, 0.2, {BackgroundColor3 = on and COLORS.Accent or COLORS.SurfaceHi})
+		playTween(W.extraSwitchStroke, 0.2, {Color = on and COLORS.AccentHover or COLORS.Stroke})
+		playTween(W.extraKnob, 0.22, {Position = UDim2.fromOffset(on and 39 or 3, 3), BackgroundColor3 = on and COLORS.Text or COLORS.Muted})
+		W.extraStateLabel.Text = on and "ON" or "OFF"
+		playTween(W.extraStateLabel, 0.2, {TextColor3 = on and COLORS.AccentSoft or COLORS.Muted})
+		local chipActive = {
+			head = on and data.restoreHead == true,
+			name = on and data.restoreName == true,
+			health = on and data.restoreHealth == true,
+		}
+		for key, entry in pairs(W.extraChips) do
+			local active = chipActive[key] == true
+			playTween(entry.frame, 0.18, {BackgroundColor3 = active and COLORS.AccentTint or COLORS.BaseDeep})
+			playTween(entry.stroke, 0.18, {Color = active and COLORS.AccentDeep or COLORS.StrokeSoft})
+			playTween(entry.dot, 0.18, {BackgroundColor3 = active and COLORS.Accent or COLORS.Dim})
+			playTween(entry.label, 0.18, {TextColor3 = active and COLORS.AccentSoft or COLORS.Dim})
+		end
+		local miniStates = {
+			head = data.restoreHead == true,
+			name = data.restoreName == true,
+			health = data.restoreHealth == true,
+		}
+		for key, entry in pairs(W.extraMini) do
+			local active = miniStates[key] == true
+			entry.button:SetAttribute("On", active)
+			playTween(entry.button, 0.18, {BackgroundColor3 = active and COLORS.Accent or COLORS.SurfaceHi})
+			playTween(entry.stroke, 0.18, {Color = active and COLORS.AccentHover or COLORS.Stroke})
+			playTween(entry.knob, 0.2, {Position = UDim2.fromOffset(active and 23 or 3, 3), BackgroundColor3 = active and COLORS.Text or COLORS.Muted})
+		end
+		W.extraWatchedLabel.Text = tostring(math.max(0, tonumber(data.watched) or 0))
+		W.extraFoundLabel.Text = tostring(math.max(0, tonumber(data.found) or 0))
+		W.extraRestoredLabel.Text = tostring(math.max(0, tonumber(data.restored) or 0))
+		local entries = data.entries
+		if type(entries) ~= "table" then
+			entries = {}
+		end
+		local rowCount = 0
+		for index = 1, 3 do
+			local row = W.extraRows[index]
+			local entry = entries[index]
+			if row and entry then
+				rowCount = rowCount + 1
+				row.frame.Visible = true
+				local display = tostring(entry.displayName or "")
+				local userName = tostring(entry.userName or "")
+				if display == "" then
+					display = userName ~= "" and userName or "Unknown"
+				end
+				row.name.Text = display
+				row.handle.Text = userName ~= "" and ("@" .. userName) or ""
+				local tagText = entry.tag
+				if type(tagText) ~= "string" or #tagText == 0 then
+					local parts = {}
+					if entry.head then
+						table.insert(parts, "HEAD")
+					end
+					if entry.name then
+						table.insert(parts, "NAME")
+					end
+					tagText = #parts > 0 and table.concat(parts, " + ") or "RESTORED"
+				end
+				row.tagLabel.Text = tagText
+			elseif row then
+				row.frame.Visible = false
+			end
+		end
+		if W.extraEmptyLabel then
+			W.extraEmptyLabel.Visible = rowCount == 0
+		end
+	end
+	EXTRA.refresh = W.refreshers.extra
 
 	local function syncStatusVisuals(armedFlag: any)
 		local armed = armedFlag == true
@@ -5897,6 +6512,7 @@ local function buildGui()
 	W.refreshers.enabled(autoEnabled)
 	W.refreshers.autoBlock(autoBlockEnabled)
 	W.refreshers.keycap()
+	W.refreshers.extra(EXTRA.stats())
 	W.setHudEnabled(W.hudEnabled)
 	refreshStatus()
 	refreshPing()
@@ -5924,3 +6540,925 @@ local guiOk, guiErr = pcall(buildGui)
 if not guiOk then
 	warn("SigmaAndSkibidi GUI error: " .. tostring(guiErr))
 end
+
+(function()
+	local scanInterval = 0.25
+	local records: any = {}
+	local counters: any = {watched = 0, found = 0, restored = 0}
+	local lastEntries: any = {}
+	local lastFingerprint = ""
+	local localPlayer = Players.LocalPlayer
+
+	local function collectPlayers(): any
+		local ok, list = pcall(function()
+			return Players:GetPlayers()
+		end)
+		if ok and type(list) == "table" then
+			return list
+		end
+		return {}
+	end
+
+	local function isBasePart(value: any): boolean
+		if not value then
+			return false
+		end
+		local ok, result = pcall(function()
+			return value:IsA("BasePart")
+		end)
+		return ok and result == true
+	end
+
+	local function headIsVisible(part: any): boolean
+		if not isBasePart(part) then
+			return false
+		end
+		local ok, transparency, modifier = pcall(function()
+			return part.Transparency, part.LocalTransparencyModifier
+		end)
+		if not ok then
+			return false
+		end
+		local t = tonumber(transparency) or 0
+		local m = tonumber(modifier) or 0
+		return t < 0.95 and m < 0.95
+	end
+
+	local function findRealHead(character: any, record: any): any
+		local ok, children = pcall(function()
+			return character:GetChildren()
+		end)
+		if not ok or type(children) ~= "table" then
+			return nil
+		end
+		for _, child in ipairs(children) do
+			if child.Name == "Head" and isBasePart(child) then
+				local skip = false
+				if record and record.fakeHead == child then
+					skip = true
+				end
+				if not skip then
+					local okAttr, fake = pcall(function()
+						return child:GetAttribute("SigmaExtraFake")
+					end)
+					if okAttr and fake == true then
+						skip = true
+					end
+				end
+				if not skip then
+					return child
+				end
+			end
+		end
+		return nil
+	end
+
+	local function aliveHumanoid(character: any): any
+		local ok, humanoid = pcall(function()
+			return character:FindFirstChildOfClass("Humanoid")
+		end)
+		if not ok or not humanoid then
+			return nil
+		end
+		local okHealth, health = pcall(function()
+			return humanoid.Health
+		end)
+		if okHealth and (tonumber(health) or 0) <= 0 then
+			return nil
+		end
+		return humanoid
+	end
+
+	local function nameLooksHidden(humanoid: any): boolean
+		local ok, distance, displayName = pcall(function()
+			return humanoid.NameDisplayDistance, humanoid.DisplayName
+		end)
+		if not ok then
+			return false
+		end
+		local dist = tonumber(distance) or 0
+		local text = tostring(displayName or "")
+		if dist <= 0 then
+			return true
+		end
+		return text:match("^%s*$") ~= nil
+	end
+
+	local function playerNames(player: any): (string, string)
+		local ok, displayName, userName = pcall(function()
+			return player.DisplayName, player.Name
+		end)
+		local display = ""
+		local user = ""
+		if ok then
+			display = tostring(displayName or "")
+			user = tostring(userName or "")
+		end
+		if display:match("^%s*$") ~= nil then
+			display = user
+		end
+		return display, user
+	end
+
+	local function destroyInstance(value: any)
+		if value then
+			pcall(function()
+				value:Destroy()
+			end)
+		end
+	end
+
+	local function restoreNameDistances(record: any, fallbackPositive: boolean)
+		local humanoid = record.humanoid
+		if not humanoid or not record.suppressed then
+			return
+		end
+		local savedName = record.originalNameDistance
+		local savedHealth = record.originalHealthDistance
+		pcall(function()
+			if fallbackPositive then
+				local currentName = tonumber(humanoid.NameDisplayDistance) or 0
+				if currentName <= 0 then
+					local saved = tonumber(savedName)
+					humanoid.NameDisplayDistance = (saved ~= nil and saved > 0) and saved or 100
+				end
+				local currentHealth = tonumber(humanoid.HealthDisplayDistance) or 0
+				if currentHealth <= 0 then
+					local saved = tonumber(savedHealth)
+					humanoid.HealthDisplayDistance = (saved ~= nil and saved > 0) and saved or 100
+				end
+			else
+				if savedName ~= nil then
+					humanoid.NameDisplayDistance = savedName
+				end
+				if savedHealth ~= nil then
+					humanoid.HealthDisplayDistance = savedHealth
+				end
+			end
+		end)
+		record.suppressed = false
+		record.originalNameDistance = nil
+		record.originalHealthDistance = nil
+	end
+
+	local function undoName(record: any, revert: boolean)
+		if record.billboard then
+			destroyInstance(record.billboard)
+			record.billboard = nil
+		end
+		record.ui = nil
+		if record.suppressed then
+			restoreNameDistances(record, not revert)
+		end
+		record.nameRestored = false
+	end
+
+	local function undoHead(record: any, writeBack: boolean)
+		if record.neck and record.fakeHead then
+			local neck = record.neck
+			local fake = record.fakeHead
+			pcall(function()
+				if neck.Part1 == fake then
+					neck.Part1 = nil
+				end
+			end)
+		end
+		if record.fakeHead then
+			destroyInstance(record.fakeHead)
+			record.fakeHead = nil
+		end
+		record.neck = nil
+		record.weld = nil
+		if writeBack and record.originalHead and record.originalTransparency ~= nil then
+			local headPart = record.originalHead
+			local originalTransparency = record.originalTransparency
+			local originalModifier = record.originalModifier
+			pcall(function()
+				headPart.Transparency = originalTransparency
+			end)
+			if originalModifier ~= nil then
+				pcall(function()
+					headPart.LocalTransparencyModifier = originalModifier
+				end)
+			end
+		end
+		record.originalHead = nil
+		record.originalTransparency = nil
+		record.originalModifier = nil
+		record.headRestored = false
+	end
+
+	local function dropRecord(character: any, revert: boolean)
+		local record = records[character]
+		if not record then
+			return
+		end
+		records[character] = nil
+		undoName(record, revert)
+		undoHead(record, revert)
+	end
+
+	local function cleanupAll(revert: boolean)
+		for character in pairs(records) do
+			dropRecord(character, revert)
+		end
+	end
+
+	local function addTextStroke(label: any, thickness: number)
+		local ok, stroke = pcall(function()
+			return makeInstance("UIStroke", {
+				Color = Color3.fromRGB(0, 0, 0),
+				Thickness = thickness,
+				Transparency = 0,
+				ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
+				Parent = label,
+			})
+		end)
+		if ok and stroke then
+			pcall(function()
+				stroke.LineJoinMode = Enum.LineJoinMode.Round
+			end)
+		end
+	end
+
+	local function billboardOffsetY(adornee: any): number
+		local ok, sizeY, name = pcall(function()
+			return adornee.Size.Y, adornee.Name
+		end)
+		local half = 0.6
+		if ok then
+			half = (tonumber(sizeY) or 1.2) * 0.5
+		end
+		if ok and name == "Head" then
+			return half + 1.05
+		end
+		if ok and (name == "UpperTorso" or name == "Torso") then
+			return half + 1.2
+		end
+		return 3
+	end
+
+	local function createBillboard(record: any, player: any, adornee: any): any
+		if not adornee then
+			return nil
+		end
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "SigmaExtraNameTag"
+		gui.Size = UDim2.fromOffset(240, 46)
+		gui.AlwaysOnTop = false
+		gui.LightInfluence = 0
+		gui.ClipsDescendants = false
+		gui.ResetOnSpawn = false
+		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		gui.StudsOffset = Vector3.new(0, billboardOffsetY(adornee), 0)
+		pcall(function()
+			gui.MaxDistance = 120
+		end)
+		local holder = makeInstance("Frame", {
+			Name = "Body",
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
+			Size = UDim2.fromOffset(240, 44),
+			Parent = gui,
+		})
+		local nameLabel = makeLabel({
+			Name = "DisplayName",
+			Text = "",
+			Font = FONT_BOLD,
+			TextSize = 17,
+			TextColor3 = Color3.fromRGB(255, 255, 255),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.fromOffset(240, 22),
+			ZIndex = 2,
+			Parent = holder,
+		})
+		addTextStroke(nameLabel, 2)
+		local handleLabel = makeLabel({
+			Name = "UserName",
+			Text = "",
+			Font = FONT_BODY,
+			TextSize = 12,
+			TextColor3 = Color3.fromRGB(235, 235, 235),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(0, 19),
+			Size = UDim2.fromOffset(240, 15),
+			ZIndex = 2,
+			Parent = holder,
+		})
+		addTextStroke(handleLabel, 1.6)
+		local barBack = makeInstance("Frame", {
+			Name = "HealthBack",
+			BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+			BackgroundTransparency = 0.25,
+			BorderSizePixel = 0,
+			Position = UDim2.new(0.5, -62, 0, 36),
+			Size = UDim2.fromOffset(124, 7),
+			ZIndex = 2,
+			Parent = holder,
+		})
+		rounded(barBack, 2)
+		local barFill = makeInstance("Frame", {
+			Name = "HealthFill",
+			BackgroundColor3 = Color3.fromRGB(64, 214, 104),
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(1, 1),
+			Size = UDim2.fromOffset(122, 5),
+			ZIndex = 3,
+			Parent = barBack,
+		})
+		rounded(barFill, 1)
+		local okParent, parented = pcall(function()
+			gui.Parent = adornee
+			return gui.Parent == adornee
+		end)
+		if not okParent or parented ~= true then
+			destroyInstance(gui)
+			return nil
+		end
+		record.ui = {name = nameLabel, handle = handleLabel, barBack = barBack, barFill = barFill, holder = holder}
+		record.billboard = gui
+		return gui
+	end
+
+	local function updateBillboard(record: any, player: any, humanoid: any)
+		local ui = record.ui
+		if not ui then
+			return
+		end
+		local display, userName = playerNames(player)
+		local hasHandle = userName ~= "" and display ~= userName
+		ui.name.Text = display
+		ui.handle.Text = hasHandle and ("@" .. userName) or ""
+		ui.handle.Visible = hasHandle
+		local showHealth = EXTRA.restoreHealth == true
+		ui.barBack.Visible = showHealth
+		if hasHandle then
+			ui.name.Position = UDim2.fromOffset(0, 0)
+			ui.handle.Position = UDim2.fromOffset(0, 19)
+			ui.barBack.Position = UDim2.new(0.5, -62, 0, 36)
+		else
+			ui.name.Position = UDim2.fromOffset(0, 5)
+			ui.barBack.Position = UDim2.new(0.5, -62, 0, 28)
+		end
+		if showHealth then
+			local ok, health, maxHealth = pcall(function()
+				return humanoid.Health, humanoid.MaxHealth
+			end)
+			local h = ok and (tonumber(health) or 0) or 0
+			local m = ok and (tonumber(maxHealth) or 100) or 100
+			local ratio = 0
+			if m > 0 then
+				ratio = math.clamp(h / m, 0, 1)
+			end
+			ui.barFill.Size = UDim2.fromOffset(math.floor(ratio * 122 + 0.5), 5)
+		end
+	end
+
+	local function findHeadTemplate(): any
+		local localCharacter = localPlayer and localPlayer.Character or nil
+		local ordered: any = {}
+		if localCharacter then
+			table.insert(ordered, localCharacter)
+		end
+		for _, player in ipairs(collectPlayers()) do
+			local character = player.Character
+			if character and character ~= localCharacter then
+				table.insert(ordered, character)
+			end
+		end
+		for _, character in ipairs(ordered) do
+			local ok, head = pcall(function()
+				return character:FindFirstChild("Head")
+			end)
+			if ok and isBasePart(head) and headIsVisible(head) then
+				local okAttr, fake = pcall(function()
+					return head:GetAttribute("SigmaExtraFake")
+				end)
+				if not (okAttr and fake == true) then
+					return head
+				end
+			end
+		end
+		return nil
+	end
+
+	local function headColor(character: any, humanoid: any): any
+		local okColors, bodyColors = pcall(function()
+			return character:FindFirstChild("BodyColors")
+		end)
+		if okColors and bodyColors then
+			local okColor, color = pcall(function()
+				return bodyColors.HeadColor3
+			end)
+			if okColor and color ~= nil then
+				return color
+			end
+		end
+		if humanoid then
+			local okDesc, color = pcall(function()
+				local description = humanoid:GetAppliedDescription()
+				return description and description.HeadColor
+			end)
+			if okDesc and color ~= nil then
+				return color
+			end
+		end
+		return Color3.fromRGB(234, 184, 146)
+	end
+
+	local function stripAttributes(head: any)
+		local ok, attributes = pcall(function()
+			return head:GetAttributes()
+		end)
+		if ok and type(attributes) == "table" then
+			for key in pairs(attributes) do
+				pcall(function()
+					head:SetAttribute(key, nil)
+				end)
+			end
+		end
+	end
+
+	local function buildFakeHead(character: any, record: any, humanoid: any): any
+		local head: any = nil
+		local template = findHeadTemplate()
+		if template then
+			local okClone, clone = pcall(function()
+				return template:Clone()
+			end)
+			if okClone and clone then
+				head = clone
+			end
+		end
+		if not head then
+			local okPart, part = pcall(function()
+				local created = Instance.new("Part")
+				created.Size = Vector3.new(1.2, 1.2, 1.2)
+				created.Material = Enum.Material.SmoothPlastic
+				created.TopSurface = Enum.SurfaceType.Smooth
+				created.BottomSurface = Enum.SurfaceType.Smooth
+				local mesh = Instance.new("SpecialMesh")
+				mesh.MeshType = Enum.MeshType.Head
+				mesh.Scale = Vector3.new(1, 1, 1)
+				mesh.Parent = created
+				return created
+			end)
+			if okPart and part then
+				head = part
+			end
+		end
+		if not head then
+			return nil
+		end
+		stripAttributes(head)
+		local setupOk = pcall(function()
+			head.Name = "Head"
+			head.Transparency = 0
+			head.LocalTransparencyModifier = 0
+			head.Anchored = false
+			head.CanCollide = false
+			head.CanTouch = false
+			head.Massless = true
+			head.CanQuery = false
+			head.Color = headColor(character, humanoid)
+		end)
+		if not setupOk then
+			destroyInstance(head)
+			return nil
+		end
+		pcall(function()
+			head:SetAttribute("SigmaExtraFake", true)
+		end)
+		local attachOk, attachResult = pcall(function()
+			local root = character:FindFirstChild("HumanoidRootPart")
+			local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+			local neck = character:FindFirstChild("Neck", true)
+			local neckMotor: any = nil
+			if neck then
+				local okMotor, isMotor = pcall(function()
+					return neck:IsA("Motor6D")
+				end)
+				if okMotor and isMotor and neck.Part0 then
+					neckMotor = neck
+				end
+			end
+			local anchor = torso or root
+			if not anchor and not neckMotor then
+				return false
+			end
+			local target: any = nil
+			if neckMotor then
+				local part0 = neckMotor.Part0
+				local okJoint, jointCF = pcall(function()
+					return part0.CFrame * neckMotor.C0 * neckMotor.C1:Inverse()
+				end)
+				if okJoint and jointCF then
+					local okRel, relative = pcall(function()
+						return part0.CFrame:PointToObjectSpace(jointCF.Position)
+					end)
+					if okRel and relative and relative.Y > 0.25 then
+						target = jointCF
+					end
+				end
+			end
+			if not target and anchor then
+				local okTarget, computed = pcall(function()
+					return anchor.CFrame * CFrame.new(0, anchor.Size.Y / 2 + head.Size.Y / 2 + 0.05, 0)
+				end)
+				if okTarget and computed then
+					target = computed
+				end
+			end
+			if not target then
+				return false
+			end
+			head.CFrame = target
+			local linked = false
+			if neckMotor then
+				local okLink = pcall(function()
+					neckMotor.Part1 = head
+				end)
+				if okLink and neckMotor.Part1 == head then
+					record.neck = neckMotor
+					linked = true
+				end
+			end
+			if not linked and anchor then
+				local okWeld, weld = pcall(function()
+					local joint = Instance.new("WeldConstraint")
+					joint.Name = "SigmaExtraHeadWeld"
+					joint.Part0 = head
+					joint.Part1 = anchor
+					joint.Parent = head
+					return joint
+				end)
+				if okWeld and weld then
+					record.weld = weld
+					linked = true
+				end
+			end
+			if not linked then
+				head.Anchored = true
+			end
+			head.Parent = character
+			return head.Parent == character
+		end)
+		if not attachOk or attachResult ~= true then
+			destroyInstance(head)
+			record.neck = nil
+			record.weld = nil
+			return nil
+		end
+		if record.billboard then
+			pcall(function()
+				record.billboard.Parent = head
+				record.billboard.StudsOffset = Vector3.new(0, billboardOffsetY(head), 0)
+			end)
+		end
+		return head
+	end
+
+	local function ensureHead(character: any, record: any, humanoid: any, realHead: any, headVisible: boolean)
+		if record.fakeHead and record.fakeHead.Parent ~= character then
+			record.fakeHead = nil
+			record.neck = nil
+			record.weld = nil
+			record.headRestored = false
+		end
+		if record.originalHead and record.originalHead.Parent ~= character then
+			record.originalHead = nil
+			record.originalTransparency = nil
+			record.originalModifier = nil
+			record.headRestored = false
+		end
+		if EXTRA.restoreHead ~= true then
+			if record.headRestored or record.fakeHead or record.originalHead then
+				undoHead(record, true)
+			end
+			return
+		end
+		if not record.headRestored then
+			if realHead then
+				if not headVisible then
+					local okT, transparency = pcall(function()
+						return realHead.Transparency
+					end)
+					local okM, modifier = pcall(function()
+						return realHead.LocalTransparencyModifier
+					end)
+					record.originalHead = realHead
+					record.originalTransparency = okT and transparency or 1
+					record.originalModifier = okM and modifier or 0
+					pcall(function()
+						realHead.Transparency = 0
+						realHead.LocalTransparencyModifier = 0
+					end)
+					record.headRestored = true
+				end
+			else
+				local fake = buildFakeHead(character, record, humanoid)
+				if fake then
+					record.fakeHead = fake
+					record.headRestored = true
+				end
+			end
+		elseif record.originalHead then
+			local originalHead = record.originalHead
+			pcall(function()
+				if (tonumber(originalHead.Transparency) or 0) >= 0.95 then
+					originalHead.Transparency = 0
+				end
+				if (tonumber(originalHead.LocalTransparencyModifier) or 0) >= 0.95 then
+					originalHead.LocalTransparencyModifier = 0
+				end
+			end)
+		end
+	end
+
+	local function ensureName(character: any, player: any, record: any, humanoid: any, realHead: any)
+		if record.billboard and record.billboard.Parent == nil then
+			record.billboard = nil
+			record.ui = nil
+			record.nameRestored = false
+		end
+		if EXTRA.restoreName ~= true then
+			if record.billboard or record.suppressed then
+				undoName(record, true)
+			end
+			return
+		end
+		if not record.billboard then
+			local adornee: any = record.fakeHead
+			if not adornee and record.originalHead and record.originalHead.Parent == character then
+				adornee = record.originalHead
+			end
+			if not adornee and realHead and realHead.Parent == character then
+				adornee = realHead
+			end
+			if not adornee then
+				adornee = character:FindFirstChild("Head") or character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso") or character:FindFirstChild("HumanoidRootPart")
+			end
+			if adornee then
+				local gui = createBillboard(record, player, adornee)
+				if gui then
+					if not record.suppressed then
+						record.originalNameDistance = humanoid.NameDisplayDistance
+						record.originalHealthDistance = humanoid.HealthDisplayDistance
+						record.suppressed = true
+					end
+					record.nameRestored = true
+				end
+			end
+		end
+		if record.billboard then
+			if record.suppressed then
+				pcall(function()
+					if (tonumber(humanoid.NameDisplayDistance) or 0) ~= 0 then
+						humanoid.NameDisplayDistance = 0
+					end
+					if (tonumber(humanoid.HealthDisplayDistance) or 0) ~= 0 then
+						humanoid.HealthDisplayDistance = 0
+					end
+				end)
+			end
+			updateBillboard(record, player, humanoid)
+		else
+			record.nameRestored = false
+		end
+	end
+
+	local function entryTag(record: any): string
+		local hasHead = record.headRestored == true
+		local hasName = record.nameRestored == true
+		if hasHead and hasName then
+			return "HEAD + NAME"
+		end
+		if hasHead then
+			return "HEAD"
+		end
+		if hasName then
+			return "NAME"
+		end
+		return ""
+	end
+
+	local function publish(force: boolean)
+		local keys: any = {}
+		for _, entry in ipairs(lastEntries) do
+			table.insert(keys, tostring(entry.displayName or "") .. "|" .. tostring(entry.userName or "") .. "|" .. tostring(entry.tag or ""))
+		end
+		local signature = table.concat({
+			EXTRA.enabled == true and "1" or "0",
+			EXTRA.restoreHead == true and "1" or "0",
+			EXTRA.restoreName == true and "1" or "0",
+			EXTRA.restoreHealth == true and "1" or "0",
+			tostring(counters.watched),
+			tostring(counters.found),
+			tostring(counters.restored),
+			table.concat(keys, ","),
+		}, ";")
+		EXTRA.watched = counters.watched
+		EXTRA.found = counters.found
+		EXTRA.restored = counters.restored
+		EXTRA.entries = lastEntries
+		if force or signature ~= lastFingerprint then
+			lastFingerprint = signature
+			pcall(function()
+				EXTRA.refresh(EXTRA.stats())
+			end)
+		end
+	end
+
+	local function scanOnce()
+		if unloaded then
+			return
+		end
+		local playerList = collectPlayers()
+		local seen: any = {}
+		local watched = 0
+		local found = 0
+		local restored = 0
+		local entries: any = {}
+		if EXTRA.enabled ~= true then
+			cleanupAll(true)
+		end
+		for _, player in ipairs(playerList) do
+			local okCharacter, character = pcall(function()
+				return player.Character
+			end)
+			if okCharacter and character and player ~= localPlayer and character ~= (localPlayer and localPlayer.Character) then
+				local humanoid = aliveHumanoid(character)
+				if humanoid then
+					watched = watched + 1
+					local record = records[character]
+					if record and record.humanoid ~= humanoid then
+						dropRecord(character, false)
+						record = nil
+					end
+					if record then
+						if record.fakeHead and record.fakeHead.Parent ~= character then
+							record.fakeHead = nil
+							record.neck = nil
+							record.weld = nil
+							record.headRestored = false
+						end
+						if record.originalHead and record.originalHead.Parent ~= character then
+							record.originalHead = nil
+							record.originalTransparency = nil
+							record.originalModifier = nil
+							record.headRestored = false
+						end
+						if record.billboard and record.billboard.Parent == nil then
+							record.billboard = nil
+							record.ui = nil
+							record.nameRestored = false
+						end
+						if record.suppressed then
+							local okDist, dist = pcall(function()
+								return humanoid.NameDisplayDistance
+							end)
+							if okDist and (tonumber(dist) or 0) > 0 then
+								dropRecord(character, false)
+								record = nil
+							end
+						end
+					end
+					local realHead = findRealHead(character, record)
+					local headVisible = headIsVisible(realHead)
+					local nameHidden = nameLooksHidden(humanoid)
+					if record and headVisible then
+						local ours = record.originalHead == realHead and record.originalTransparency ~= nil and (tonumber(record.originalTransparency) or 0) >= 0.95
+						if not ours then
+							dropRecord(character, false)
+							record = nil
+						end
+					end
+					local flagged = false
+					if record then
+						flagged = true
+					elseif realHead == nil or (not headVisible and nameHidden) then
+						flagged = true
+						if EXTRA.enabled == true then
+							record = {character = character, humanoid = humanoid}
+							records[character] = record
+						end
+					end
+					if flagged then
+						found = found + 1
+						if record and EXTRA.enabled == true then
+							ensureHead(character, record, humanoid, realHead, headVisible)
+							ensureName(character, player, record, humanoid, realHead)
+							if record.headRestored or record.nameRestored then
+								restored = restored + 1
+								if #entries < 12 then
+									local display, userName = playerNames(player)
+									table.insert(entries, {
+										displayName = display,
+										userName = userName,
+										tag = entryTag(record),
+										head = record.headRestored == true,
+										name = record.nameRestored == true,
+									})
+								end
+							end
+						end
+					end
+					seen[character] = true
+				end
+			end
+		end
+		for character in pairs(records) do
+			if not seen[character] then
+				dropRecord(character, false)
+			end
+		end
+		counters.watched = watched
+		counters.found = found
+		counters.restored = restored
+		lastEntries = entries
+		publish(false)
+	end
+
+	EXTRA.stats = function()
+		return {
+			enabled = EXTRA.enabled == true,
+			restoreHead = EXTRA.restoreHead == true,
+			restoreName = EXTRA.restoreName == true,
+			restoreHealth = EXTRA.restoreHealth == true,
+			watched = counters.watched,
+			found = counters.found,
+			restored = counters.restored,
+			entries = lastEntries,
+		}
+	end
+	EXTRA.setEnabled = function(enabled: any)
+		EXTRA.enabled = enabled == true
+		if unloaded then
+			return
+		end
+		pcall(scanOnce)
+		publish(true)
+	end
+	EXTRA.setRestoreHead = function(value: any)
+		EXTRA.restoreHead = value == true
+		if unloaded then
+			return
+		end
+		pcall(scanOnce)
+		publish(true)
+	end
+	EXTRA.setRestoreName = function(value: any)
+		EXTRA.restoreName = value == true
+		if unloaded then
+			return
+		end
+		pcall(scanOnce)
+		publish(true)
+	end
+	EXTRA.setRestoreHealth = function(value: any)
+		EXTRA.restoreHealth = value == true
+		if unloaded then
+			return
+		end
+		pcall(scanOnce)
+		publish(true)
+	end
+	EXTRA.scanNow = function()
+		if unloaded then
+			return
+		end
+		pcall(scanOnce)
+		publish(true)
+	end
+
+	local previousDestroy = guiCallbacks.destroy
+	guiCallbacks.destroy = function()
+		pcall(function()
+			cleanupAll(true)
+		end)
+		if type(previousDestroy) == "function" then
+			pcall(previousDestroy)
+		end
+	end
+
+	task.spawn(function()
+		while not unloaded do
+			pcall(scanOnce)
+			task.wait(scanInterval)
+		end
+		pcall(function()
+			cleanupAll(true)
+		end)
+		lastEntries = {}
+		counters.watched = 0
+		counters.found = 0
+		counters.restored = 0
+	end)
+end)()
