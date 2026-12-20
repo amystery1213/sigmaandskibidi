@@ -127,12 +127,12 @@ local CONFIG = {
 	FacingCheck = true,
 	MaxDistance = 30,
 	MinForwardDot = 0.15,
-	CounterM1Delay = 0.24,
-	CounterM1Jitter = 0.06,
-	M1HoldTime = 0.09,
-	CounterM1MinInterval = 0.2,
-	CounterReactDebounce = 0.05,
-	CounterM1Flight = 0.16,
+	CounterM1Delay = 0.46,
+	CounterM1Jitter = 0.08,
+	M1HoldTime = 0.12,
+	CounterM1MinInterval = 0.55,
+	CounterReactDebounce = 0.12,
+	CounterM1Flight = 0.26,
 	GuyStunDuration = 1.15,
 	AutoBlock = {
 		Range = 16,
@@ -144,7 +144,7 @@ local CONFIG = {
 		UrgentBoost = 1.22,
 		LeadMin = 0.05,
 		LeadMax = 0.16,
-		Hold = 0.16,
+		Hold = 0.40,
 	},
 	Reach = {
 		forward = 6.0,
@@ -912,8 +912,8 @@ local graceUntil = 0
 local holdGeneration = 0
 local GUARD_SOURCE = "guard"
 local sources: any = {}
-local PRESS_GRACE = 0.16
-local RETRY_INTERVAL = 0.06
+local PRESS_GRACE = 0.24
+local RETRY_INTERVAL = 0.045
 local MIN_HOLD = 0.14
 
 local actionCheck: any = nil
@@ -2039,13 +2039,24 @@ do
 		autoBlock.steerTarget = nil
 	end
 
-	local function onThreatStart(character: any, _move: any, hitAt: any, endsAt: any, _track: any)
-		if not character then
+	local function onThreatStart(character: any, _move: any, hitAt: any, _endsAt: any, _track: any)
+		if not character or not autoBlock.enabled then
+			return
+		end
+		local mine = rootOf(LocalPlayer.Character)
+		local theirs = rootOf(character)
+		if not mine or not theirs then
+			return
+		end
+		local cfg = CONFIG.AutoBlock
+		local offset = flat(theirs.Position - mine.Position)
+		if offset.Magnitude > cfg.Range or math.abs(theirs.Position.Y - mine.Position.Y) > cfg.Vertical then
 			return
 		end
 		local now = os.clock()
-		local untilAt = math.max(tonumber(endsAt) or now, tonumber(hitAt) or now, now + 0.3) + 0.12
+		local untilAt = math.max(tonumber(hitAt) or now, now + cfg.Hold) + 0.10
 		autoBlock.threats[character] = math.max(autoBlock.threats[character] or 0, untilAt)
+		block.guard(untilAt - now)
 	end
 
 	local function autoBlockPick(now: any): (any, any, any)
@@ -2136,6 +2147,9 @@ do
 				autoBlock.threats[other] = nil
 			end
 		end
+		if next(autoBlock.threats) == nil then
+			block.dropGuard()
+		end
 		local character = LocalPlayer.Character
 		local mine = rootOf(character)
 		local humanoid = humanoidOf(character)
@@ -2151,7 +2165,9 @@ do
 		local target, direction, urgent = autoBlockPick(now)
 		if not target or not direction or direction.Magnitude < 0.05 then
 			autoBlockReleaseSteer()
-			block.dropGuard()
+			if next(autoBlock.threats) == nil then
+				block.dropGuard()
+			end
 			return
 		end
 		if autoBlock.lockedHumanoid ~= humanoid then
@@ -2187,7 +2203,6 @@ do
 		pcall(function()
 			mine.AssemblyAngularVelocity = Vector3.zero
 		end)
-		block.guard(cfg.Hold)
 	end
 
 	setAutoBlockEnabled = function(value: any)
@@ -2197,6 +2212,7 @@ do
 		end
 		autoBlock.enabled = value
 		autoBlockEnabled = value
+		table.clear(autoBlock.threats)
 		if value then
 			if not autoBlock.bound then
 				autoBlock.bound = pcall(function()
@@ -3216,7 +3232,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 3.5",
+		Text = "BUILD 3.6",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3613,7 +3629,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v3.5",
+		Text = "v3.6",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -4388,7 +4404,7 @@ local function buildGui()
 		setAutoBlockEnabled(not autoBlockEnabled)
 	end)
 	makeLabel({
-		Text = "Tracks threats from any side and holds guard.",
+		Text = "Blocks on nearby attack animations. Never holds F idle.",
 		Font = FONT_BODY,
 		TextSize = 10,
 		TextColor3 = COLORS.Muted,
@@ -4479,7 +4495,7 @@ local function buildGui()
 		Parent = W.autoBlockCard,
 	})
 	makeLabel({
-		Text = "Toggle guard. Key or mouse button 2 / 3.",
+		Text = "Toggle auto block on nearby attack reads.",
 		Font = FONT_BODY,
 		TextSize = 10,
 		TextColor3 = COLORS.Muted,
@@ -5205,7 +5221,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 3.5",
+		Text = "BUILD 3.6",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5402,7 +5418,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v3.5",
+		Text = "v3.6",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -5588,7 +5604,7 @@ local function buildGui()
 	end
 	W.hotkeyToggleLabel = makeHotkeyEntry(16, 52, keyLabel(ToggleKey), "TOGGLE ENGINE", "Arm or disarm")
 	W.hotkeyGuiLabel = makeHotkeyEntry(328, 52, keyLabel(GuiToggleKey), "SHOW / HIDE GUI", "Toggle the menu")
-	W.hotkeyAutoLabel = makeHotkeyEntry(16, 100, keyLabel(AutoBlockKey), "AUTO BLOCK", "Toggle guard mode")
+	W.hotkeyAutoLabel = makeHotkeyEntry(16, 100, keyLabel(AutoBlockKey), "AUTO BLOCK", "Toggle auto block")
 	W._escLabel = makeHotkeyEntry(328, 100, "ESC", "CANCEL CAPTURE", "Stop listening for a key")
 
 	do
@@ -7877,7 +7893,6 @@ end)()
 ;(function()
 	local Players = game:GetService("Players")
 	local RunService = game:GetService("RunService")
-	local VirtualInputManager = game:GetService("VirtualInputManager")
 	local localPlayer = Players.LocalPlayer
 	local scanRadius = 32
 	local glueRadius = 3.5
@@ -7902,7 +7917,6 @@ end)()
 	local ghosted: any = {}
 	local watchedCharacter: any = nil
 	local characterConnections: any = {}
-	local blockSent = false
 	local guardStopped = false
 	local guardRender: any = nil
 	local denyActive = false
@@ -7924,19 +7938,6 @@ end)()
 	local playerWatch: any = {}
 	local playerAddedSignal: any = nil
 	local playerRemovedSignal: any = nil
-
-	local function sendKey(keyCode: any, pressed: boolean)
-		pcall(function()
-			VirtualInputManager:SendKeyEvent(pressed, keyCode, false, game)
-		end)
-	end
-
-	local function releaseBlock()
-		if blockSent then
-			blockSent = false
-			sendKey(Enum.KeyCode.F, false)
-		end
-	end
 
 	local function isBasePart(value: any): boolean
 		if not value then
@@ -8366,10 +8367,6 @@ end)()
 				root.AssemblyLinearVelocity = Vector3.new(dir.X * pushSpeed, 0, dir.Z * pushSpeed)
 			end)
 		end
-		if not blockSent then
-			blockSent = true
-			sendKey(Enum.KeyCode.F, true)
-		end
 	end
 
 	local function unwatchPlayer(other: any)
@@ -8727,14 +8724,7 @@ end)()
 		end)
 	end
 
-	local function faceThreat(threat: any, root: any, myPos: any)
-		pcall(function()
-			root.CFrame = CFrame.lookAt(myPos, Vector3.new(threat.position.X, myPos.Y, threat.position.Z))
-		end)
-	end
-
 	local function stopGuard()
-		releaseBlock()
 		unghostAll()
 		for _, connection in ipairs(characterConnections) do
 			pcall(function()
@@ -8770,7 +8760,6 @@ end)()
 				return
 			end
 			if EXTRA.guardEnabled ~= true then
-				releaseBlock()
 				return
 			end
 			local character = localPlayer.Character
@@ -8778,23 +8767,19 @@ end)()
 				unghostAll()
 				watchedCharacter = character
 				bindCharacter(character)
-				releaseBlock()
 			end
 			if not character then
-				releaseBlock()
 				return
 			end
 			local humanoid = character:FindFirstChildOfClass("Humanoid")
 			local root = character:FindFirstChild("HumanoidRootPart")
 			if not isBasePart(root) or not humanoid then
-				releaseBlock()
 				return
 			end
 			local okHealth, health = pcall(function()
 				return humanoid.Health
 			end)
 			if not okHealth or (tonumber(health) or 0) <= 0 then
-				releaseBlock()
 				return
 			end
 			local now = os.clock()
@@ -8813,27 +8798,16 @@ end)()
 				return root.Position
 			end)
 			if not okPos or not myPos then
-				releaseBlock()
 				return
 			end
 			updateTeleport(myPos, now)
 			local threat = scanThreat(character, myPos)
 			updateGlue(threat, now)
 			if not threat then
-				releaseBlock()
 				return
 			end
 			if shouldPush(threat, now) then
 				pushAway(threat, root)
-			end
-			if threat.distance < attackRange then
-				faceThreat(threat, root, myPos)
-				if not blockSent then
-					blockSent = true
-					sendKey(Enum.KeyCode.F, true)
-				end
-			else
-				releaseBlock()
 			end
 		end)
 	end)
