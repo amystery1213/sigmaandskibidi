@@ -133,6 +133,9 @@ local CONFIG = {
 	CounterM1MinInterval = 0.55,
 	CounterReactDebounce = 0.12,
 	CounterM1Flight = 0.26,
+	StarterM1Count = 3,
+	StarterM1Left = 0,
+	StarterRange = 14,
 	GuyStunDuration = 1.15,
 	GuyStunGrace = 1.5,
 	AutoBlock = {
@@ -1707,6 +1710,12 @@ local function sendCounterM1(): any
 		rotation.track(lockedGuy, 0.8)
 	end
 	dispatchM1()
+	if CONFIG.StarterM1Left > 0 then
+		CONFIG.StarterM1Left = CONFIG.StarterM1Left - 1
+		if CONFIG.StarterM1Left > 0 then
+			scheduleCounterM1()
+		end
+	end
 	return true
 end
 
@@ -1767,6 +1776,7 @@ local function breakChain(reason: any)
 	counterFlightUntil = 0
 	counterToken = counterToken + 1
 	guyStunUntil = 0
+	CONFIG.StarterM1Left = 0
 	table.clear(frontSet)
 	if CONFIG.Mode == "Camera" then
 		rotation.clear()
@@ -1782,13 +1792,14 @@ local function breakChain(reason: any)
 	end)
 end
 
-local function lockChain(guy: any, now: any)
+local function lockChain(guy: any, now: any, reason: any)
 	if chainArmed or not guy or not isAlive(guy) then
 		return
 	end
 	chainArmed = true
 	lockedGuy = guy
 	guyStunUntil = now + CONFIG.GuyStunDuration
+	CONFIG.StarterM1Left = 0
 	lastBlockTarget = nil
 	lastBlockAt = 0
 	counterFlightUntil = 0
@@ -1796,7 +1807,7 @@ local function lockChain(guy: any, now: any)
 	if CONFIG.Mode == "Camera" then
 		rotation.track(guy, 0.35)
 	end
-	chainReason = "Armed | friend M1"
+	chainReason = reason or "Armed | friend M1"
 	setStatus(chainReason)
 	pcall(function()
 		guiCallbacks.onArmed(true)
@@ -2036,8 +2047,20 @@ local function chainTick()
 			if isCharacterStunned(candidate) or hitRecently then
 				lockChain(candidate, now)
 			else
-				chainReason = "Watching | 2 ahead"
-				refreshStatus()
+				local candidateRoot = rootOf(candidate)
+				local candidateBase = rootOf(myCharacter)
+				local candidateDistance = math.huge
+				if candidateRoot and candidateBase then
+					candidateDistance = flat(candidateRoot.Position - candidateBase.Position).Magnitude
+				end
+				if candidateDistance <= CONFIG.StarterRange then
+					lockChain(candidate, now, "Armed | auto start")
+					CONFIG.StarterM1Left = CONFIG.StarterM1Count
+					scheduleCounterM1()
+				else
+					chainReason = "Watching | 2 ahead"
+					refreshStatus()
+				end
 			end
 		else
 			chainReason = "Watching"
@@ -3311,7 +3334,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 3.9",
+		Text = "BUILD 4.0",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3708,7 +3731,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v3.9",
+		Text = "v4.0",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -5300,7 +5323,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 3.9",
+		Text = "BUILD 4.0",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5497,7 +5520,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v3.9",
+		Text = "v4.0",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
