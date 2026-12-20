@@ -373,6 +373,7 @@ end
 
 local MOTION_WINDOW = 0.12
 local MOTION_KEEP = 0.4
+local MOTION_INTERVAL = 1 / 30
 local MIN_SPAN = 0.03
 local MAX_TURN_RATE = 8
 local MAX_TURN = 1.5
@@ -381,6 +382,8 @@ local motion: any = {}
 local dashAt: any = {}
 local decisions: any = {}
 local watchedCharacters: any = {}
+local lastMotionSample = 0
+local threats: any = {active = false}
 
 local function frameYaw(frame: any)
 	local look = frame.LookVector
@@ -392,7 +395,14 @@ local function wrapAngle(angle: any)
 end
 
 local function trackMotion()
+	if threats.active ~= true then
+		return
+	end
 	local now = os.clock()
+	if now - lastMotionSample < MOTION_INTERVAL then
+		return
+	end
+	lastMotionSample = now
 	for model in pairs(watchedCharacters) do
 		local root = rootOf(model)
 		if root and isAlive(model) then
@@ -464,10 +474,8 @@ local function isCharacterStunned(character: any)
 		return false
 	end
 	for _, name in ipairs(STUN_ATTRIBUTES) do
-		local ok, value = pcall(function()
-			return character:GetAttribute(name)
-		end)
-		if ok and (value == true or value == 1) then
+		local value = character:GetAttribute(name)
+		if value == true or value == 1 then
 			return true
 		end
 	end
@@ -481,9 +489,7 @@ local function isCharacterStunned(character: any)
 		if humanoid.PlatformStand then
 			return true
 		end
-		local ok, state = pcall(function()
-			return humanoid:GetState()
-		end)
+		local ok, state = pcall(humanoid.GetState, humanoid)
 		if ok and STUN_STATES[state] then
 			return true
 		end
@@ -671,7 +677,6 @@ end
 
 local HITBOX_PREFIX = "Hitbox_"
 local FORWARD_DASH_ATTRIBUTE = "JustForwardDashed"
-local threats: any = {}
 local threatConnections: any = {}
 local pendingThreats: any = {}
 local threatHandlers: any = nil
@@ -779,6 +784,9 @@ local function resolve(threat: any)
 end
 
 local function openDecision(character: any, move: any, track: any)
+	if threats.active ~= true then
+		return
+	end
 	local now = os.clock()
 	local speed = track.Speed
 	local playing = speed > 0 and track.Length / speed or track.Length
@@ -804,6 +812,9 @@ local function openDecision(character: any, move: any, track: any)
 end
 
 local function resolvePending()
+	if threats.active ~= true then
+		return
+	end
 	for index = #pendingThreats, 1, -1 do
 		local threat = pendingThreats[index]
 		if resolve(threat) then
@@ -847,6 +858,9 @@ local function watchCharacter(character: any)
 			return
 		end
 		connectThreat(animator.AnimationPlayed, function(track: any)
+			if threats.active ~= true then
+				return
+			end
 			if not track or not track.Animation then
 				return
 			end
@@ -891,7 +905,22 @@ function threats.start(callbacks: any)
 	connectThreat(RunService.Heartbeat, resolvePending)
 end
 
+function threats.setActive(value: any)
+	local active = value == true
+	if threats.active == active then
+		return
+	end
+	threats.active = active
+	lastMotionSample = 0
+	table.clear(pendingThreats)
+	table.clear(decisions)
+	if not active then
+		table.clear(motion)
+	end
+end
+
 function threats.stop()
+	threats.active = false
 	threatHandlers = nil
 	for _, connection in ipairs(threatConnections) do
 		connection:Disconnect()
@@ -935,11 +964,15 @@ local function communicate(): any
 	return character and character:FindFirstChild("Communicate")
 end
 
+local BLOCK_ACTIONS = {"Block"}
+
 local function userHoldsBlock()
-	local ok, down = pcall(function()
-		return UserInputService:IsKeyDown(BLOCK_KEY) and not UserInputService:GetFocusedTextBox()
-	end)
-	return ok and down == true
+	local ok, down = pcall(UserInputService.IsKeyDown, UserInputService, BLOCK_KEY)
+	if not ok or down ~= true then
+		return false
+	end
+	local okFocus, focused = pcall(UserInputService.GetFocusedTextBox, UserInputService)
+	return not (okFocus and focused ~= nil)
 end
 
 local function canAct(character: any)
@@ -949,9 +982,7 @@ local function canAct(character: any)
 	if not actionCheck then
 		return true
 	end
-	local ok, allowed = pcall(function()
-		return actionCheck.Check(actionCheck, character, {"Block"})
-	end)
+	local ok, allowed = pcall(actionCheck.Check, actionCheck, character, BLOCK_ACTIONS)
 	return not ok or (allowed ~= nil and allowed ~= false)
 end
 
@@ -1495,6 +1526,8 @@ local frontSet: any = {}
 local guyStunUntil = 0
 local pendingGuyHit: any = {}
 local lastHealth: any = {}
+local chainCharacters: any = {}
+local chainSeen: any = {}
 local lastBlockTarget: any = nil
 local lastBlockAt = 0
 local lastCounterSentAt = 0
@@ -1535,9 +1568,7 @@ local function refreshStatus()
 	if label and label.Parent and label.Text ~= text then
 		label.Text = text
 	end
-	pcall(function()
-		guiCallbacks.refreshHud(text)
-	end)
+	pcall(guiCallbacks.refreshHud, text)
 end
 
 local function setStatus(text: any, ...: any)
@@ -1884,21 +1915,40 @@ local function chainTick()
 	if myCharacter and myCharacter ~= localCharacter then
 		bindLocalCharacter(myCharacter)
 	end
-	local allCharacters: any = collectCharacters()
-	local seen: any = {}
-	for _, character in ipairs(allCharacters) do
-		seen[character] = true
-		local humanoid: any = humanoidOf(character)
-		if humanoid then
-			local health: any = humanoid.Health
-			local previous: any = lastHealth[character]
-			if previous and health < previous - 0.01 then
-				pendingGuyHit[character] = now
-				if chainArmed and character == lockedGuy then
-					guyStunUntil = math.max(guyStunUntil, now + CONFIG.GuyStunDuration)
+	if not autoEnabled then
+		if chainArmed then
+			breakChain(nil)
+		end
+		table.clear(lastHealth)
+		if next(pendingGuyHit) ~= nil then
+			for character, hitTime in pairs(pendingGuyHit) do
+				if now - hitTime > 2 then
+					pendingGuyHit[character] = nil
 				end
 			end
-			lastHealth[character] = health
+		end
+		return
+	end
+	local allCharacters: any = chainCharacters
+	local seen: any = chainSeen
+	table.clear(allCharacters)
+	table.clear(seen)
+	for character in pairs(watchedCharacters) do
+		if character.Parent and character ~= myCharacter then
+			table.insert(allCharacters, character)
+			seen[character] = true
+			local humanoid: any = humanoidOf(character)
+			if humanoid then
+				local health: any = humanoid.Health
+				local previous: any = lastHealth[character]
+				if previous and health < previous - 0.01 then
+					pendingGuyHit[character] = now
+					if chainArmed and character == lockedGuy then
+						guyStunUntil = math.max(guyStunUntil, now + CONFIG.GuyStunDuration)
+					end
+				end
+				lastHealth[character] = health
+			end
 		end
 	end
 	for character in pairs(lastHealth) do
@@ -1912,13 +1962,6 @@ local function chainTick()
 		end
 	end
 
-	if not autoEnabled then
-		if chainArmed then
-			breakChain(nil)
-		end
-		refreshStatus()
-		return
-	end
 	local myHumanoid: any = humanoidOf(myCharacter)
 	if not myCharacter or not rootOf(myCharacter) or not myHumanoid or myHumanoid.Health <= 0 then
 		if chainArmed then
@@ -1971,12 +2014,15 @@ local function chainTick()
 	end
 end
 
+local autoBlock: any = {enabled = false, bound = false, threats = {}, lockedHumanoid = nil, lockedAutoRotate = nil, steerTarget = nil, turnRate = 0}
+
 local function setAutoEnabled(value: any)
 	value = value and true or false
 	if autoEnabled == value then
 		return
 	end
 	autoEnabled = value
+	threats.setActive(autoEnabled == true or autoBlock.enabled == true)
 	if value then
 		chainReason = "Watching"
 		setStatus("Watching")
@@ -2010,7 +2056,6 @@ end
 local keybindConnection: any = nil
 local playerCharacterConnection: any = nil
 local api: any = nil
-local autoBlock: any = {enabled = false, bound = false, threats = {}, lockedHumanoid = nil, lockedAutoRotate = nil, steerTarget = nil, turnRate = 0}
 local setAutoBlockEnabled: any = function(_value: any) end
 
 do
@@ -2029,9 +2074,11 @@ do
 		local locked = autoBlock.lockedHumanoid
 		if locked then
 			local saved = autoBlock.lockedAutoRotate
-			pcall(function()
-				locked.AutoRotate = saved
-			end)
+			if locked.Parent ~= nil then
+				pcall(function()
+					locked.AutoRotate = saved
+				end)
+			end
 			autoBlock.lockedHumanoid = nil
 			autoBlock.lockedAutoRotate = nil
 		end
@@ -2200,9 +2247,7 @@ do
 		local newYaw = currentYaw + yawStep
 		humanoid.AutoRotate = false
 		mine.CFrame = CFrame.lookAt(mine.Position, mine.Position + autoBlockVector(newYaw))
-		pcall(function()
-			mine.AssemblyAngularVelocity = Vector3.zero
-		end)
+		mine.AssemblyAngularVelocity = Vector3.zero
 	end
 
 	setAutoBlockEnabled = function(value: any)
@@ -2212,6 +2257,7 @@ do
 		end
 		autoBlock.enabled = value
 		autoBlockEnabled = value
+		threats.setActive(autoEnabled == true or autoBlock.enabled == true)
 		table.clear(autoBlock.threats)
 		if value then
 			if not autoBlock.bound then
@@ -2411,6 +2457,7 @@ playerCharacterConnection = LocalPlayer.CharacterAdded:Connect(function(characte
 end)
 
 threats.start({onThreat = onThreatHandler, onThreatStart = autoBlock.onThreatStart})
+threats.setActive(autoEnabled == true or autoBlock.enabled == true)
 
 task.spawn(function()
 	while not unloaded do
@@ -2677,9 +2724,9 @@ end
 
 local EXTRA: any = {}
 
-EXTRA.enabled = true
-EXTRA.invisEnabled = true
-EXTRA.guardEnabled = true
+EXTRA.enabled = false
+EXTRA.invisEnabled = false
+EXTRA.guardEnabled = false
 EXTRA.refresh = function() end
 EXTRA.scanNow = function() end
 EXTRA.setEnabled = function(enabled: any)
@@ -2932,7 +2979,7 @@ local function buildGui()
 	W.showPage = function(id: any) end
 	W.guiConnections = {}
 	W.guiExternalConnections = {}
-	W.hudEnabled = getgenv().sigmaandskibidi_hud ~= false
+	W.hudEnabled = false
 	W.setHudEnabled = function(enabled: any) end
 
 	local function playTween(object: any, duration: any, goal: any, _style: any, _direction: any): any
@@ -3232,7 +3279,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 3.6",
+		Text = "BUILD 3.7",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3629,7 +3676,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v3.6",
+		Text = "v3.7",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -5221,7 +5268,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 3.6",
+		Text = "BUILD 3.7",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5418,7 +5465,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v3.6",
+		Text = "v3.7",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -6505,43 +6552,22 @@ end
 	local trackerRetryAt = 0
 
 	local function collectPlayers(): any
-		local ok, list = pcall(function()
-			return Players:GetPlayers()
-		end)
-		if ok and type(list) == "table" then
-			return list
-		end
-		return {}
+		return Players:GetPlayers()
 	end
 
 	local function isBasePart(value: any): boolean
-		if not value then
-			return false
-		end
-		local ok, result = pcall(function()
-			return value:IsA("BasePart")
-		end)
-		return ok and result == true
+		return value ~= nil and value:IsA("BasePart")
 	end
 
 	local function destroyInstance(value: any)
 		if value then
-			pcall(function()
-				value:Destroy()
-			end)
+			pcall(value.Destroy, value)
 		end
 	end
 
 	local function playerNames(player: any): (string, string)
-		local ok, displayName, userName = pcall(function()
-			return player.DisplayName, player.Name
-		end)
-		local display = ""
-		local user = ""
-		if ok then
-			display = tostring(displayName or "")
-			user = tostring(userName or "")
-		end
+		local display = tostring(player.DisplayName or "")
+		local user = tostring(player.Name or "")
 		if display:match("^%s*$") ~= nil then
 			display = user
 		end
@@ -6549,16 +6575,11 @@ end
 	end
 
 	local function aliveHumanoid(character: any): any
-		local ok, humanoid = pcall(function()
-			return character:FindFirstChildOfClass("Humanoid")
-		end)
-		if not ok or not humanoid then
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not humanoid then
 			return nil
 		end
-		local okHealth, health = pcall(function()
-			return humanoid.Health
-		end)
-		if okHealth and (tonumber(health) or 0) <= 0 then
+		if (tonumber(humanoid.Health) or 0) <= 0 then
 			return nil
 		end
 		return humanoid
@@ -6568,33 +6589,16 @@ end
 		if not isBasePart(part) then
 			return false
 		end
-		local ok, transparency, modifier = pcall(function()
-			return part.Transparency, part.LocalTransparencyModifier
-		end)
-		if not ok then
-			return false
-		end
-		return (tonumber(transparency) or 0) < 0.95 and (tonumber(modifier) or 0) < 0.95
+		return (tonumber(part.Transparency) or 0) < 0.95 and (tonumber(part.LocalTransparencyModifier) or 0) < 0.95
 	end
 
 	local function findRealHead(character: any, record: any): any
-		local ok, children = pcall(function()
-			return character:GetChildren()
-		end)
-		if not ok or type(children) ~= "table" then
-			return nil
-		end
-		for _, child in ipairs(children) do
-			if child.Name == "Head" and isBasePart(child) then
-				local skip = false
-				if record and record.fakeHead == child then
-					skip = true
-				end
+		for _, child in ipairs(character:GetChildren()) do
+			if child.Name == "Head" and child:IsA("BasePart") then
+				local skip = record ~= nil and record.fakeHead == child
 				if not skip then
-					local okAttr, fake = pcall(function()
-						return child:GetAttribute("SigmaExtraFake")
-					end)
-					if okAttr and fake == true then
+					local fake = child:GetAttribute("SigmaExtraFake")
+					if fake == true then
 						skip = true
 					end
 				end
@@ -6607,14 +6611,8 @@ end
 	end
 
 	local function nameLooksHidden(humanoid: any): boolean
-		local ok, distance, displayName = pcall(function()
-			return humanoid.NameDisplayDistance, humanoid.DisplayName
-		end)
-		if not ok then
-			return false
-		end
-		local dist = tonumber(distance) or 0
-		local text = tostring(displayName or "")
+		local dist = tonumber(humanoid.NameDisplayDistance) or 0
+		local text = tostring(humanoid.DisplayName or "")
 		if dist <= 0 then
 			return true
 		end
@@ -6623,21 +6621,12 @@ end
 
 	local function collectBodyParts(character: any): any
 		local parts: any = {}
-		local ok, descendants = pcall(function()
-			return character:GetDescendants()
-		end)
-		if not ok or type(descendants) ~= "table" then
-			return parts
-		end
-		for _, value in ipairs(descendants) do
-			if isBasePart(value) then
+		for _, value in ipairs(character:GetDescendants()) do
+			if value:IsA("BasePart") then
 				local skip = false
 				local ancestor: any = value.Parent
 				while ancestor and ancestor ~= character do
-					local okKind, isExtra = pcall(function()
-						return ancestor:IsA("Accessory") or ancestor:IsA("Tool")
-					end)
-					if okKind and isExtra then
+					if ancestor:IsA("Accessory") or ancestor:IsA("Tool") then
 						skip = true
 						break
 					end
@@ -6674,13 +6663,18 @@ end
 		return not coreVisible
 	end
 
+	local overlapParams = OverlapParams.new()
+	overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+	overlapParams.MaxParts = 24
+	local overlapFilter: any = {false}
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local rayFilter: any = {false}
+
 	local function belongsToCharacter(part: any): boolean
 		local current: any = part
 		while current and current ~= workspace do
-			local ok, player = pcall(function()
-				return Players:GetPlayerFromCharacter(current)
-			end)
-			if ok and player then
+			if Players:GetPlayerFromCharacter(current) then
 				return true
 			end
 			current = current.Parent
@@ -6689,46 +6683,26 @@ end
 	end
 
 	local function rootInSolid(character: any, root: any): boolean
-		local okPos, position = pcall(function()
-			return root.Position
-		end)
-		if not okPos or not position then
-			return false
-		end
-		local okParts, parts = pcall(function()
-			local params = OverlapParams.new()
-			params.FilterType = Enum.RaycastFilterType.Exclude
-			params.FilterDescendantsInstances = {character}
-			params.MaxParts = 24
-			return workspace:GetPartBoundsInRadius(position, 0.7, params)
-		end)
+		local position = root.Position
+		overlapFilter[1] = character
+		overlapParams.FilterDescendantsInstances = overlapFilter
+		local okParts, parts = pcall(workspace.GetPartBoundsInRadius, workspace, position, 0.7, overlapParams)
 		if not okParts or type(parts) ~= "table" then
 			return false
 		end
 		for _, part in ipairs(parts) do
-			if isBasePart(part) and not belongsToCharacter(part) then
-				local okT, transparency = pcall(function()
-					return part.Transparency
-				end)
-				if okT and (tonumber(transparency) or 0) < 0.95 then
-					return true
-				end
+			if part:IsA("BasePart") and (tonumber(part.Transparency) or 0) < 0.95 and not belongsToCharacter(part) then
+				return true
 			end
 		end
 		return false
 	end
 
 	local function rootInTerrain(root: any): boolean
-		local okPos, position = pcall(function()
-			return root.Position
-		end)
-		if not okPos or not position then
-			return false
-		end
-		local okVoxels, materials, occupancies = pcall(function()
-			local region = Region3.new(position - Vector3.new(2, 2, 2), position + Vector3.new(2, 2, 2))
-			return workspace.Terrain:ReadVoxels(region, 4)
-		end)
+		local position = root.Position
+		local region = Region3.new(position - Vector3.new(2, 2, 2), position + Vector3.new(2, 2, 2))
+		local terrain = workspace.Terrain
+		local okVoxels, materials, occupancies = pcall(terrain.ReadVoxels, terrain, region, 4)
 		if not okVoxels or type(materials) ~= "table" or type(occupancies) ~= "table" then
 			return false
 		end
@@ -6736,15 +6710,10 @@ end
 			if type(plane) == "table" then
 				for y, row in ipairs(plane) do
 					if type(row) == "table" then
+						local occPlane = occupancies[x]
+						local occRow = type(occPlane) == "table" and occPlane[y] or nil
 						for z, material in ipairs(row) do
-							local occupancy = 0
-							local occPlane = occupancies[x]
-							if type(occPlane) == "table" then
-								local occRow = occPlane[y]
-								if type(occRow) == "table" then
-									occupancy = tonumber(occRow[z]) or 0
-								end
-							end
+							local occupancy = type(occRow) == "table" and (tonumber(occRow[z]) or 0) or 0
 							if occupancy > 0.5 and material ~= Enum.Material.Air and material ~= Enum.Material.Water then
 								return true
 							end
@@ -6757,25 +6726,15 @@ end
 	end
 
 	local function characterOccluded(character: any): boolean
-		local okRoot, root = pcall(function()
-			return character:FindFirstChild("HumanoidRootPart")
-		end)
-		if not okRoot or not isBasePart(root) then
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if not isBasePart(root) then
 			return false
 		end
-		local okPos, position = pcall(function()
-			return root.Position
-		end)
-		if not okPos or not position then
-			return false
-		end
+		local position = root.Position
 		if (tonumber(position.Y) or 0) < underMapY then
-			local okHit, hit = pcall(function()
-				local params = RaycastParams.new()
-				params.FilterType = Enum.RaycastFilterType.Exclude
-				params.FilterDescendantsInstances = {character}
-				return workspace:Raycast(position, Vector3.new(0, 400, 0), params)
-			end)
+			rayFilter[1] = character
+			rayParams.FilterDescendantsInstances = rayFilter
+			local okHit, hit = pcall(workspace.Raycast, workspace, position, Vector3.new(0, 400, 0), rayParams)
 			if okHit and hit ~= nil then
 				return true
 			end
@@ -6922,23 +6881,14 @@ end
 				local character = record.character
 				local position: any = nil
 				if character then
-					local okRoot, root = pcall(function()
-						return character:FindFirstChild("HumanoidRootPart")
-					end)
-					if okRoot and isBasePart(root) then
-						local okPos, rootPosition = pcall(function()
-							return root.Position
-						end)
-						if okPos and rootPosition then
-							position = rootPosition
-						end
+					local root = character:FindFirstChild("HumanoidRootPart")
+					if isBasePart(root) then
+						position = root.Position
 					end
 					if not position then
-						local okPivot, pivot = pcall(function()
-							return character:GetPivot().Position
-						end)
+						local okPivot, pivot = pcall(character.GetPivot, character)
 						if okPivot and pivot then
-							position = pivot
+							position = pivot.Position
 						end
 					end
 				end
@@ -6947,9 +6897,7 @@ end
 					if used <= #trackerMarkers then
 						local slot = trackerMarkers[used]
 						local worldPos = position + Vector3.new(0, 1.5, 0)
-						local okProj, screenPos, onScreen, behind = pcall(function()
-							return camera:WorldToViewportPoint(worldPos)
-						end)
+						local okProj, screenPos, onScreen, behind = pcall(camera.WorldToViewportPoint, camera, worldPos)
 						if okProj and screenPos then
 							local sx = tonumber(screenPos.X) or 0
 							local sy = tonumber(screenPos.Y) or 0
@@ -6967,20 +6915,32 @@ end
 							if type(display) ~= "string" or #display == 0 then
 								display = "Hidden"
 							end
-							local distance = 0
-							pcall(function()
-								distance = math.floor((position - cameraPosition).Magnitude + 0.5)
-							end)
+							local distance = math.floor((position - cameraPosition).Magnitude + 0.5)
 							local label = slot.label
-							label.Text = display .. "   " .. tostring(distance) .. " studs"
-							label.Visible = true
+							local text = display .. "   " .. tostring(distance) .. " studs"
+							if label.Text ~= text then
+								label.Text = text
+							end
+							if not label.Visible then
+								label.Visible = true
+							end
 							local marker = slot.marker
-							marker.Visible = true
+							if not marker.Visible then
+								marker.Visible = true
+							end
 							local arrow = slot.arrow
 							if onScreenNow then
-								marker.Position = UDim2.fromOffset(sx, sy)
-								label.Position = UDim2.fromOffset(sx, sy + 14)
-								arrow.Visible = false
+								local markerPos = UDim2.fromOffset(sx, sy)
+								if marker.Position ~= markerPos then
+									marker.Position = markerPos
+								end
+								local labelPos = UDim2.fromOffset(sx, sy + 14)
+								if label.Position ~= labelPos then
+									label.Position = labelPos
+								end
+								if arrow.Visible then
+									arrow.Visible = false
+								end
 							else
 								if dx == 0 and dy == 0 then
 									dy = -1
@@ -7005,11 +6965,25 @@ end
 									nx = dx / length
 									ny = dy / length
 								end
-								marker.Position = UDim2.fromOffset(px, py)
-								label.Position = UDim2.fromOffset(px, py + 14)
-								arrow.Visible = true
-								arrow.Position = UDim2.fromOffset(px + nx * 18, py + ny * 18)
-								arrow.Rotation = math.deg(math.atan2(dy, dx))
+								local markerPos = UDim2.fromOffset(px, py)
+								if marker.Position ~= markerPos then
+									marker.Position = markerPos
+								end
+								local labelPos = UDim2.fromOffset(px, py + 14)
+								if label.Position ~= labelPos then
+									label.Position = labelPos
+								end
+								if not arrow.Visible then
+									arrow.Visible = true
+								end
+								local arrowPos = UDim2.fromOffset(px + nx * 18, py + ny * 18)
+								if arrow.Position ~= arrowPos then
+									arrow.Position = arrowPos
+								end
+								local rotation = math.deg(math.atan2(dy, dx))
+								if arrow.Rotation ~= rotation then
+									arrow.Rotation = rotation
+								end
 							end
 						end
 					end
@@ -7649,14 +7623,12 @@ end
 		end
 		for part in pairs(record.invisParts) do
 			if part.Parent ~= nil then
-				pcall(function()
-					if (tonumber(part.Transparency) or 0) > 0 then
-						part.Transparency = 0
-					end
-					if (tonumber(part.LocalTransparencyModifier) or 0) > 0 then
-						part.LocalTransparencyModifier = 0
-					end
-				end)
+				if (tonumber(part.Transparency) or 0) > 0 then
+					part.Transparency = 0
+				end
+				if (tonumber(part.LocalTransparencyModifier) or 0) > 0 then
+					part.LocalTransparencyModifier = 0
+				end
 			end
 		end
 	end
@@ -7705,23 +7677,25 @@ end
 		local signature = (EXTRA.enabled == true and "1" or "0") .. "|" .. (EXTRA.invisEnabled == true and "1" or "0")
 		if force or signature ~= lastState then
 			lastState = signature
-			pcall(function()
-				EXTRA.refresh(EXTRA.stats())
-			end)
+			pcall(EXTRA.refresh, EXTRA.stats())
 		end
 	end
 
+	local seen: any = {}
 	local function scanOnce()
 		if unloaded then
 			return
 		end
+		local headOn = EXTRA.enabled == true
+		local invisOn = EXTRA.invisEnabled == true
+		if not headOn and not invisOn and next(records) == nil then
+			return
+		end
 		local playerList = collectPlayers()
-		local seen: any = {}
+		table.clear(seen)
 		for _, player in ipairs(playerList) do
-			local okCharacter, character = pcall(function()
-				return player.Character
-			end)
-			if okCharacter and character and player ~= localPlayer and character ~= (localPlayer and localPlayer.Character) then
+			local character = player.Character
+			if character and player ~= localPlayer and character ~= (localPlayer and localPlayer.Character) then
 				local humanoid = aliveHumanoid(character)
 				if humanoid then
 					local record = records[character]
@@ -7732,35 +7706,35 @@ end
 					if record then
 						pruneRecord(character, record)
 					end
-					local realHead = findRealHead(character, record)
-					local headVisible = headIsVisible(realHead)
-					local nameHidden = nameLooksHidden(humanoid)
+					local headFlag = false
+					local realHead = nil
+					local headVisible = false
+					if headOn then
+						realHead = findRealHead(character, record)
+						headVisible = headIsVisible(realHead)
+						headFlag = realHead == nil or (not headVisible and nameLooksHidden(humanoid))
+					end
 					if record and record.suppressed and record.bodyHidden ~= true and record.hiddenSpot ~= true then
-						local okDist, distance = pcall(function()
-							return humanoid.NameDisplayDistance
-						end)
-						if okDist and (tonumber(distance) or 0) > 0 then
+						if (tonumber(humanoid.NameDisplayDistance) or 0) > 0 then
 							dropRecord(character, false)
 							record = nil
-							realHead = findRealHead(character, nil)
-							headVisible = headIsVisible(realHead)
-							nameHidden = nameLooksHidden(humanoid)
+							if headOn then
+								realHead = findRealHead(character, nil)
+								headVisible = headIsVisible(realHead)
+								headFlag = realHead == nil or (not headVisible and nameLooksHidden(humanoid))
+							end
 						end
 					end
-					local headFlag = false
-					if EXTRA.enabled == true then
-						headFlag = realHead == nil or (not headVisible and nameHidden)
-						if record and record.headRestored then
-							if record.fakeHead and record.fakeHead.Parent == character then
-								headFlag = true
-							elseif record.originalHead and record.originalHead.Parent == character and headIsVisible(record.originalHead) then
-								headFlag = true
-							end
+					if headOn and record and record.headRestored then
+						if record.fakeHead and record.fakeHead.Parent == character then
+							headFlag = true
+						elseif record.originalHead and record.originalHead.Parent == character and headIsVisible(record.originalHead) then
+							headFlag = true
 						end
 					end
 					local invisFlag = false
 					local spotFlag = false
-					if EXTRA.invisEnabled == true then
+					if invisOn then
 						if bodyInvisible(character) then
 							invisFlag = true
 						end
@@ -7768,7 +7742,7 @@ end
 					if record and record.bodyHidden == true then
 						invisFlag = true
 					end
-					if EXTRA.invisEnabled == true and invisFlag ~= true and not (record and record.bodyHidden == true) then
+					if invisOn and invisFlag ~= true and not (record and record.bodyHidden == true) then
 						spotFlag = characterOccluded(character)
 					end
 					local needed = headFlag or invisFlag or spotFlag
@@ -7786,12 +7760,12 @@ end
 						record.userName = userName
 					end
 					if record then
-						if headFlag and EXTRA.enabled == true then
+						if headFlag and headOn then
 							ensureHead(character, record, humanoid, realHead, headVisible)
 						elseif record.headRestored then
 							undoHead(record, true)
 						end
-						if EXTRA.invisEnabled == true and (invisFlag or spotFlag) then
+						if invisOn and (invisFlag or spotFlag) then
 							ensureInvis(character, record, invisFlag, spotFlag)
 						elseif record.bodyHidden or record.hiddenSpot or record.highlight or record.invisParts then
 							undoInvis(record, true)
@@ -7815,17 +7789,30 @@ end
 		publish(false)
 	end
 
+	local renderInterval = 0.08
+	local lastRenderSync = 0
+	local trackersShown = false
 	local okRender, renderSignal = pcall(function()
 		return RunService.RenderStepped:Connect(function()
 			if unloaded then
 				return
 			end
+			local hasRecords = next(records) ~= nil
+			if not hasRecords and not trackersShown then
+				return
+			end
+			local now = os.clock()
+			if now - lastRenderSync < renderInterval then
+				return
+			end
+			lastRenderSync = now
 			for _, record in pairs(records) do
 				if record.bodyHidden == true then
 					applyReveal(record)
 				end
 			end
 			pcall(updateTrackers)
+			trackersShown = hasRecords
 		end)
 	end)
 	if okRender and renderSignal then
@@ -7904,10 +7891,13 @@ end)()
 	local lowFraction = 0.12
 	local teleportJump = 10
 	local teleportRange = 6
-	local jointInterval = 0.1
-	local constraintInterval = 0.3
-	local ownerInterval = 0.2
+	local jointInterval = 0.2
+	local constraintInterval = 1.5
+	local ownerInterval = 0.25
 	local safeInterval = 1.0
+	local guardInterval = 0.05
+	local teleportScanInterval = 0.1
+	local threatScanInterval = 0.1
 	local graceTime = 1.0
 	local spawnThreatRadius = 10
 	local voidLimit = -100
@@ -7929,6 +7919,10 @@ end)()
 	local lastConstraintScan = 0
 	local lastOwnerClaim = 0
 	local lastSafeScan = 0
+	local lastGuardTick = 0
+	local lastTeleportScan = 0
+	local lastThreatScan = 0
+	local lastThreat: any = nil
 	local safePosition: any = nil
 	local ownParts: any = {}
 	local bindTime = 0
@@ -7940,22 +7934,13 @@ end)()
 	local playerRemovedSignal: any = nil
 
 	local function isBasePart(value: any): boolean
-		if not value then
-			return false
-		end
-		local ok, result = pcall(function()
-			return value:IsA("BasePart")
-		end)
-		return ok and result == true
+		return value ~= nil and value:IsA("BasePart")
 	end
 
 	local function underAccessory(value: any): boolean
 		local node: any = value
 		while node do
-			local ok, isAcc = pcall(function()
-				return node:IsA("Accessory")
-			end)
-			if ok and isAcc then
+			if node:IsA("Accessory") then
 				return true
 			end
 			node = node.Parent
@@ -7966,10 +7951,7 @@ end)()
 	local function underTool(character: any, part: any): boolean
 		local node: any = part.Parent
 		while node and node ~= character do
-			local ok, isTool = pcall(function()
-				return node:IsA("Tool")
-			end)
-			if ok and isTool then
+			if node:IsA("Tool") then
 				return true
 			end
 			node = node.Parent
@@ -7977,14 +7959,25 @@ end)()
 		return false
 	end
 
-	local function ghostCharacter(character: any)
-		if not character then
+	local function ghostPart(part: any, character: any)
+		if ghosted[part] ~= nil then
 			return
 		end
-		local ok, descendants = pcall(function()
-			return character:GetDescendants()
-		end)
-		if not ok or type(descendants) ~= "table" then
+		local owner = character or watchedCharacter
+		if owner and underTool(owner, part) then
+			return
+		end
+		ghosted[part] = {query = part.CanQuery ~= false, touch = part.CanTouch ~= false}
+		if part.CanTouch ~= false then
+			part.CanTouch = false
+		end
+		if part.CanQuery ~= false then
+			part.CanQuery = false
+		end
+	end
+
+	local function ghostCharacter(character: any)
+		if not character then
 			return
 		end
 		for part in pairs(ghosted) do
@@ -7992,35 +7985,32 @@ end)()
 				ghosted[part] = nil
 			end
 		end
-		for _, part in ipairs(descendants) do
-			if isBasePart(part) and not underTool(character, part) then
-				if ghosted[part] == nil then
-					ghosted[part] = {query = part.CanQuery ~= false, touch = part.CanTouch ~= false}
-				end
-				if part.CanTouch ~= false then
-					pcall(function()
-						part.CanTouch = false
-					end)
-				end
-				if part.CanQuery ~= false then
-					pcall(function()
-						part.CanQuery = false
-					end)
-				end
+		for _, part in ipairs(character:GetDescendants()) do
+			if part:IsA("BasePart") then
+				ghostPart(part, character)
 			end
 		end
 	end
 
 	local function unghostAll()
 		for part, saved in pairs(ghosted) do
-			pcall(function()
-				if part.Parent ~= nil then
-					part.CanTouch = saved.touch
-					part.CanQuery = saved.query
-				end
-			end)
+			if part.Parent ~= nil then
+				part.CanTouch = saved.touch
+				part.CanQuery = saved.query
+			end
 		end
 		ghosted = {}
+	end
+
+	local mineScratch: any = {}
+
+	local function collectMine(character: any)
+		table.clear(mineScratch)
+		for _, descendant in ipairs(character:GetDescendants()) do
+			if descendant:IsA("BasePart") then
+				mineScratch[descendant] = true
+			end
+		end
 	end
 
 	local function cutForeignJoints(character: any, now: number)
@@ -8028,37 +8018,39 @@ end)()
 			return
 		end
 		lastJointScan = now
-		local mine: any = {}
-		local okDesc, descendants = pcall(function()
-			return character:GetDescendants()
-		end)
-		if not okDesc or type(descendants) ~= "table" then
-			return
-		end
-		for _, descendant in ipairs(descendants) do
-			if isBasePart(descendant) then
-				mine[descendant] = true
-			end
-		end
-		for part in pairs(mine) do
-			local okConn, connected = pcall(function()
-				return part:GetConnectedParts(false)
-			end)
+		collectMine(character)
+		for part in pairs(mineScratch) do
+			local okConn, connected = pcall(part.GetConnectedParts, part, false)
 			if okConn and connected then
 				for _, other in ipairs(connected) do
-					if not mine[other] then
-						local okJ, joints = pcall(function()
-							return part:GetJoints()
-						end)
+					if not mineScratch[other] then
+						local okJ, joints = pcall(part.GetJoints, part)
 						if okJ and joints then
 							for _, joint in ipairs(joints) do
-								pcall(function()
-									joint:Destroy()
-								end)
+								pcall(joint.Destroy, joint)
 							end
 						end
 					end
 				end
+			end
+		end
+	end
+
+	local function pruneConstraint(item: any, mine: any)
+		if item:IsA("Constraint") then
+			local att0 = item.Attachment0
+			local att1 = item.Attachment1
+			local part0 = att0 and att0.Parent
+			local part1 = att1 and att1.Parent
+			local inside0 = part0 ~= nil and mine[part0] == true
+			local inside1 = part1 ~= nil and mine[part1] == true
+			if inside0 ~= inside1 then
+				pcall(item.Destroy, item)
+			end
+		elseif item:IsA("BodyMover") then
+			local parent = item.Parent
+			if parent and mine[parent] == true then
+				pcall(item.Destroy, item)
 			end
 		end
 	end
@@ -8068,42 +8060,15 @@ end)()
 			return
 		end
 		lastConstraintScan = now
-		local okDesc, descendants = pcall(function()
-			return character:GetDescendants()
-		end)
-		if not okDesc or type(descendants) ~= "table" then
-			return
-		end
-		local mine: any = {}
-		for _, descendant in ipairs(descendants) do
-			if isBasePart(descendant) then
-				mine[descendant] = true
+		collectMine(character)
+		for _, item in ipairs(character:GetDescendants()) do
+			if item:IsA("Constraint") or item:IsA("BodyMover") then
+				pruneConstraint(item, mineScratch)
 			end
 		end
-		local roots = {character, workspace}
-		for _, root in ipairs(roots) do
-			local okList, list = pcall(function()
-				return root:GetDescendants()
-			end)
-			if okList and type(list) == "table" then
-				for _, item in ipairs(list) do
-					local okC, isConstraint = pcall(function()
-						return item:IsA("Constraint") or item:IsA("BodyMover")
-					end)
-					if okC and isConstraint then
-						local att0 = item.Attachment0
-						local att1 = item.Attachment1
-						local part0 = att0 and att0.Parent
-						local part1 = att1 and att1.Parent
-						local inside0 = part0 and mine[part0] == true
-						local inside1 = part1 and mine[part1] == true
-						if inside0 ~= inside1 then
-							pcall(function()
-								item:Destroy()
-							end)
-						end
-					end
-				end
+		for _, item in ipairs(workspace:GetDescendants()) do
+			if item:IsA("Constraint") or item:IsA("BodyMover") then
+				pruneConstraint(item, mineScratch)
 			end
 		end
 	end
@@ -8115,58 +8080,43 @@ end)()
 		if EXTRA.guardEnabled ~= true then
 			return
 		end
+		local isPart = descendant:IsA("BasePart")
+		if isPart and not underTool(watchedCharacter, descendant) then
+			ghostPart(descendant, watchedCharacter)
+		end
 		if os.clock() - bindTime < graceTime then
 			return
 		end
-		local ok, isForeign = pcall(function()
-			if descendant:IsA("JointInstance") then
-				return true
+		if isPart then
+			if not underAccessory(descendant) and ownParts[descendant] ~= true then
+				pcall(descendant.Destroy, descendant)
 			end
-			if descendant:IsA("Constraint") then
-				return true
-			end
-			if descendant:IsA("BodyMover") then
-				return true
-			end
-			if descendant:IsA("Tool") then
-				return true
-			end
-			if descendant:IsA("BasePart") and not underAccessory(descendant) then
-				return ownParts[descendant] ~= true
-			end
-			return false
-		end)
-		if ok and isForeign then
-			pcall(function()
-				descendant:Destroy()
-			end)
+			return
+		end
+		if descendant:IsA("JointInstance") or descendant:IsA("Constraint") or descendant:IsA("BodyMover") or descendant:IsA("Tool") then
+			pcall(descendant.Destroy, descendant)
 		end
 	end
 
 	local function updateTeleport(myPos: any, now: number)
-		local okList, list = pcall(function()
-			return Players:GetPlayers()
-		end)
-		if not okList or type(list) ~= "table" then
-			return
-		end
-		for _, other in ipairs(list) do
+		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= localPlayer then
 				local oc = other.Character
 				local oroot = oc and oc:FindFirstChild("HumanoidRootPart")
 				if isBasePart(oroot) then
-					local okP, pos = pcall(function()
-						return oroot.Position
-					end)
-					if okP and pos then
-						local previous = lastPositions[other]
-						lastPositions[other] = {pos = pos, time = now}
-						if previous and now - previous.time < 0.35 then
+					local pos = oroot.Position
+					local previous = lastPositions[other]
+					if previous then
+						if now - previous.time < 0.35 then
 							local jump = (pos - previous.pos).Magnitude
 							if jump > teleportJump and (pos - myPos).Magnitude < teleportRange then
 								attachUntil = now + attachWindow
 							end
 						end
+						previous.pos = pos
+						previous.time = now
+					else
+						lastPositions[other] = {pos = pos, time = now}
 					end
 				end
 			end
@@ -8178,41 +8128,31 @@ end)()
 			return
 		end
 		lastOwnerClaim = now
-		pcall(function()
-			if not root.Anchored then
-				root:SetNetworkOwner(localPlayer)
-			end
-		end)
+		if not root.Anchored then
+			pcall(root.SetNetworkOwner, root, localPlayer)
+		end
 	end
 
 	local function releaseAnchor(root: any)
-		pcall(function()
-			if root.Anchored then
-				root.Anchored = false
-			end
-		end)
+		if root.Anchored then
+			root.Anchored = false
+		end
 	end
 
 	local function clearForcedStates(humanoid: any)
-		pcall(function()
-			if humanoid.PlatformStand then
-				humanoid.PlatformStand = false
-			end
-		end)
-		pcall(function()
-			if humanoid.Sit then
-				humanoid.Sit = false
-			end
-		end)
+		if humanoid.PlatformStand then
+			humanoid.PlatformStand = false
+		end
+		if humanoid.Sit then
+			humanoid.Sit = false
+		end
 	end
 
 	local function killFling(root: any)
-		pcall(function()
-			local angular = root.AssemblyAngularVelocity
-			if angular.Magnitude > flingLimit then
-				root.AssemblyAngularVelocity = Vector3.zero
-			end
-		end)
+		local angular = root.AssemblyAngularVelocity
+		if angular.Magnitude > flingLimit then
+			root.AssemblyAngularVelocity = Vector3.zero
+		end
 	end
 
 	local function trackSafePosition(root: any, now: number)
@@ -8220,50 +8160,38 @@ end)()
 			return
 		end
 		lastSafeScan = now
-		pcall(function()
-			local position = root.Position
-			if position.Y > voidLimit then
-				safePosition = position
-			end
-		end)
+		local position = root.Position
+		if position.Y > voidLimit then
+			safePosition = position
+		end
 	end
 
 	local function rescueFromVoid(root: any)
 		if not safePosition then
 			return
 		end
-		pcall(function()
-			if root.Position.Y < voidLimit then
-				root.CFrame = CFrame.new(safePosition)
-			end
-		end)
+		if root.Position.Y < voidLimit then
+			root.CFrame = CFrame.new(safePosition)
+		end
 	end
 
 	local function restoreMovement(humanoid: any)
-		pcall(function()
-			if baseWalkSpeed and humanoid.WalkSpeed ~= baseWalkSpeed then
-				humanoid.WalkSpeed = baseWalkSpeed
-			end
-		end)
-		pcall(function()
-			if baseJumpPower and humanoid.JumpPower ~= baseJumpPower then
-				humanoid.JumpPower = baseJumpPower
-			end
-		end)
-		pcall(function()
-			if baseJumpHeight and humanoid.JumpHeight ~= baseJumpHeight then
-				humanoid.JumpHeight = baseJumpHeight
-			end
-		end)
+		if baseWalkSpeed and humanoid.WalkSpeed ~= baseWalkSpeed then
+			humanoid.WalkSpeed = baseWalkSpeed
+		end
+		if baseJumpPower and humanoid.JumpPower ~= baseJumpPower then
+			humanoid.JumpPower = baseJumpPower
+		end
+		if baseJumpHeight and humanoid.JumpHeight ~= baseJumpHeight then
+			humanoid.JumpHeight = baseJumpHeight
+		end
 	end
 
 	local function forceGetUp(humanoid: any)
-		pcall(function()
-			local state = humanoid:GetState()
-			if state == Enum.HumanoidStateType.FallingDown or state == Enum.HumanoidStateType.Ragdoll then
-				humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-			end
-		end)
+		local ok, state = pcall(humanoid.GetState, humanoid)
+		if ok and (state == Enum.HumanoidStateType.FallingDown or state == Enum.HumanoidStateType.Ragdoll) then
+			pcall(humanoid.ChangeState, humanoid, Enum.HumanoidStateType.GettingUp)
+		end
 	end
 
 	local function preArmSpawn(character: any)
@@ -8271,65 +8199,44 @@ end)()
 		if not isBasePart(root) then
 			return
 		end
-		local okP, myPos = pcall(function()
-			return root.Position
-		end)
-		if not okP or not myPos then
-			return
-		end
-		local okList, list = pcall(function()
-			return Players:GetPlayers()
-		end)
-		if not okList or type(list) ~= "table" then
-			return
-		end
-		for _, other in ipairs(list) do
+		local myPos = root.Position
+		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= localPlayer then
 				local oc = other.Character
 				local oroot = oc and oc:FindFirstChild("HumanoidRootPart")
-				if isBasePart(oroot) then
-					local okO, otherPos = pcall(function()
-						return oroot.Position
-					end)
-					if okO and otherPos and (otherPos - myPos).Magnitude < spawnThreatRadius then
-						attachUntil = os.clock() + attachWindow
-						return
-					end
+				if isBasePart(oroot) and (oroot.Position - myPos).Magnitude < spawnThreatRadius then
+					attachUntil = os.clock() + attachWindow
+					return
 				end
 			end
 		end
 	end
 
+	local myAnimationIds: any = {}
+
 	local function myPlayingAnimations(): any
-		local set: any = {}
+		table.clear(myAnimationIds)
 		local character = localPlayer.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
 		if not animator then
-			return set
+			return myAnimationIds
 		end
-		local ok, tracks = pcall(function()
-			return animator:GetPlayingAnimationTracks()
-		end)
+		local ok, tracks = pcall(animator.GetPlayingAnimationTracks, animator)
 		if not ok or type(tracks) ~= "table" then
-			return set
+			return myAnimationIds
 		end
 		for _, track in ipairs(tracks) do
-			local okA, anim = pcall(function()
-				return track.Animation
-			end)
-			if okA and anim then
-				set[anim.AnimationId] = true
+			local anim = track.Animation
+			if anim then
+				myAnimationIds[anim.AnimationId] = true
 			end
 		end
-		return set
+		return myAnimationIds
 	end
 
 	local function armFrom(other: any, push: boolean)
-		if guardStopped or unloaded then
-			return
-		end
-		if EXTRA.guardEnabled ~= true then
+		if guardStopped or unloaded or EXTRA.guardEnabled ~= true then
 			return
 		end
 		local character = localPlayer.Character
@@ -8339,15 +8246,8 @@ end)()
 		if not isBasePart(root) or not isBasePart(oroot) then
 			return
 		end
-		local okP, myPos = pcall(function()
-			return root.Position
-		end)
-		local okO, otherPos = pcall(function()
-			return oroot.Position
-		end)
-		if not okP or not okO then
-			return
-		end
+		local myPos = root.Position
+		local otherPos = oroot.Position
 		local delta = otherPos - myPos
 		local distance = delta.Magnitude
 		if distance > attackRange then
@@ -8358,14 +8258,9 @@ end)()
 			return
 		end
 		local flat = Vector3.new(delta.X, 0, delta.Z)
-		if flat.Magnitude > 0.05 then
+		if flat.Magnitude > 0.05 and not root.Anchored then
 			local dir = -flat.Unit
-			pcall(function()
-				if root.Anchored then
-					return
-				end
-				root.AssemblyLinearVelocity = Vector3.new(dir.X * pushSpeed, 0, dir.Z * pushSpeed)
-			end)
+			root.AssemblyLinearVelocity = Vector3.new(dir.X * pushSpeed, 0, dir.Z * pushSpeed)
 		end
 	end
 
@@ -8375,9 +8270,7 @@ end)()
 			return
 		end
 		for _, connection in ipairs(connections) do
-			pcall(function()
-				connection:Disconnect()
-			end)
+			pcall(connection.Disconnect, connection)
 		end
 		playerWatch[other] = nil
 	end
@@ -8385,7 +8278,36 @@ end)()
 	local function watchPlayer(other: any)
 		unwatchPlayer(other)
 		local connections: any = {}
-		local function bindCharacter(character: any)
+
+		local function onAnimationPlayed(track: any)
+			if guardStopped or unloaded or EXTRA.guardEnabled ~= true then
+				return
+			end
+			local anim = track.Animation
+			if not anim then
+				return
+			end
+			local length = tonumber(anim.Length)
+			if length and length > shortAnimTime then
+				return
+			end
+			if myPlayingAnimations()[anim.AnimationId] then
+				return
+			end
+			armFrom(other, false)
+		end
+
+		local function bindAnimator(animator: any)
+			if not animator then
+				return
+			end
+			local ok, signal = pcall(animator.AnimationPlayed.Connect, animator.AnimationPlayed, onAnimationPlayed)
+			if ok and signal then
+				table.insert(connections, signal)
+			end
+		end
+
+		local function bindOtherCharacter(character: any)
 			if guardStopped or unloaded then
 				return
 			end
@@ -8395,96 +8317,38 @@ end)()
 			end
 			local animator = humanoid:FindFirstChildOfClass("Animator")
 			if animator then
-				local okAnim, animSignal = pcall(function()
-					return animator.AnimationPlayed:Connect(function(track: any)
-						if guardStopped or unloaded or EXTRA.guardEnabled ~= true then
-							return
-						end
-						local okA, anim = pcall(function()
-							return track.Animation
-						end)
-						if not okA or not anim then
-							return
-						end
-						local okL, length = pcall(function()
-							return anim.Length
-						end)
-						if okL and tonumber(length) and tonumber(length) > shortAnimTime then
-							return
-						end
-						local mine = myPlayingAnimations()
-						if mine[anim.AnimationId] then
-							return
-						end
-						armFrom(other, false)
-					end)
-				end)
-				if okAnim and animSignal then
-					table.insert(connections, animSignal)
-				end
+				bindAnimator(animator)
 			else
 				task.delay(0.5, function()
-					if guardStopped or unloaded then
+					if guardStopped or unloaded or EXTRA.guardEnabled ~= true or playerWatch[other] ~= connections then
 						return
 					end
-					local retryAnimator = humanoid:FindFirstChildOfClass("Animator")
-					if retryAnimator then
-						local okRetry, retrySignal = pcall(function()
-							return retryAnimator.AnimationPlayed:Connect(function(track: any)
-								if guardStopped or unloaded or EXTRA.guardEnabled ~= true then
-									return
-								end
-								local okA, anim = pcall(function()
-									return track.Animation
-								end)
-								if not okA or not anim then
-									return
-								end
-								local okL, length = pcall(function()
-									return anim.Length
-								end)
-								if okL and tonumber(length) and tonumber(length) > shortAnimTime then
-									return
-								end
-								local mine = myPlayingAnimations()
-								if mine[anim.AnimationId] then
-									return
-								end
-								armFrom(other, false)
-							end)
-						end)
-						if okRetry and retrySignal then
-							table.insert(connections, retrySignal)
-						end
-					end
+					bindAnimator(humanoid:FindFirstChildOfClass("Animator"))
 				end)
 			end
-			local okTool, toolSignal = pcall(function()
-				return character.ChildAdded:Connect(function(child: any)
-					if guardStopped or unloaded or EXTRA.guardEnabled ~= true then
-						return
-					end
-					local okIsTool, isTool = pcall(function()
-						return child:IsA("Tool")
-					end)
-					if okIsTool and isTool then
-						armFrom(other, true)
-					end
-				end)
+			local okTool, toolSignal = pcall(character.ChildAdded.Connect, character.ChildAdded, function(child: any)
+				if guardStopped or unloaded or EXTRA.guardEnabled ~= true then
+					return
+				end
+				if child:IsA("Tool") then
+					armFrom(other, true)
+				end
 			end)
 			if okTool and toolSignal then
 				table.insert(connections, toolSignal)
 			end
 		end
+
 		local character = other.Character
 		if character then
-			bindCharacter(character)
+			bindOtherCharacter(character)
 		end
-		local okChar, charSignal = pcall(function()
-			return other.CharacterAdded:Connect(function(character: any)
-				task.wait(0.2)
-				bindCharacter(character)
-			end)
+		local okChar, charSignal = pcall(other.CharacterAdded.Connect, other.CharacterAdded, function(character: any)
+			task.wait(0.2)
+			if guardStopped or unloaded or EXTRA.guardEnabled ~= true or playerWatch[other] ~= connections then
+				return
+			end
+			bindOtherCharacter(character)
 		end)
 		if okChar and charSignal then
 			table.insert(connections, charSignal)
@@ -8500,34 +8364,34 @@ end)()
 	end
 
 	local function watchAll()
-		local okList, list = pcall(function()
-			return Players:GetPlayers()
-		end)
-		if okList and type(list) == "table" then
-			for _, other in ipairs(list) do
-				if other ~= localPlayer then
-					watchPlayer(other)
-				end
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= localPlayer then
+				watchPlayer(other)
 			end
 		end
-		local okAdded, addedSignal = pcall(function()
-			return Players.PlayerAdded:Connect(function(other: any)
+		if not playerAddedSignal then
+			local okAdded, addedSignal = pcall(Players.PlayerAdded.Connect, Players.PlayerAdded, function(other: any)
+				if guardStopped or unloaded then
+					return
+				end
 				if other ~= localPlayer then
 					watchPlayer(other)
 				end
 			end)
-		end)
-		if okAdded and addedSignal then
-			playerAddedSignal = addedSignal
+			if okAdded and addedSignal then
+				playerAddedSignal = addedSignal
+			end
 		end
-		local okRemoved, removedSignal = pcall(function()
-			return Players.PlayerRemoving:Connect(function(other: any)
-				unwatchPlayer(other)
-			end)
-		end)
-		if okRemoved and removedSignal then
-			playerRemovedSignal = removedSignal
+		if not playerRemovedSignal then
+			local okRemoved, removedSignal = pcall(Players.PlayerRemoving.Connect, Players.PlayerRemoving, unwatchPlayer)
+			if okRemoved and removedSignal then
+				playerRemovedSignal = removedSignal
+			end
 		end
+	end
+
+	local function zeroHealth(humanoid: any)
+		humanoid.Health = 0
 	end
 
 	local function denyKill(humanoid: any)
@@ -8540,9 +8404,7 @@ end)()
 		end
 		denyCooldown = now
 		denyActive = true
-		pcall(function()
-			humanoid.Health = 0
-		end)
+		pcall(zeroHealth, humanoid)
 		task.delay(0.6, function()
 			denyActive = false
 		end)
@@ -8550,9 +8412,7 @@ end)()
 
 	local function bindCharacter(character: any)
 		for _, connection in ipairs(characterConnections) do
-			pcall(function()
-				connection:Disconnect()
-			end)
+			pcall(connection.Disconnect, connection)
 		end
 		characterConnections = {}
 		denyActive = false
@@ -8565,6 +8425,10 @@ end)()
 		lastConstraintScan = 0
 		lastOwnerClaim = 0
 		lastSafeScan = 0
+		lastGuardTick = 0
+		lastTeleportScan = 0
+		lastThreatScan = 0
+		lastThreat = nil
 		safePosition = nil
 		ownParts = {}
 		baseWalkSpeed = nil
@@ -8581,105 +8445,96 @@ end)()
 		baseWalkSpeed = humanoid.WalkSpeed
 		baseJumpPower = humanoid.JumpPower
 		baseJumpHeight = humanoid.JumpHeight
-		local okDesc, descendants = pcall(function()
-			return character:GetDescendants()
-		end)
-		if okDesc and type(descendants) == "table" then
-			for _, descendant in ipairs(descendants) do
-				if isBasePart(descendant) then
-					ownParts[descendant] = true
-				end
+		for _, descendant in ipairs(character:GetDescendants()) do
+			if descendant:IsA("BasePart") then
+				ownParts[descendant] = true
 			end
 		end
-		local okAdded, addedSignal = pcall(function()
-			return character.DescendantAdded:Connect(onDescendantAdded)
-		end)
+		ghostCharacter(character)
+		local okAdded, addedSignal = pcall(character.DescendantAdded.Connect, character.DescendantAdded, onDescendantAdded)
 		if okAdded and addedSignal then
 			table.insert(characterConnections, addedSignal)
 		end
-		preArmSpawn(character)
+		pcall(preArmSpawn, character)
 		local previous = tonumber(humanoid.Health) or 100
-		local ok, connection = pcall(function()
-			return humanoid.HealthChanged:Connect(function(health: number)
-				if guardStopped or unloaded then
-					return
+		local ok, connection = pcall(humanoid.HealthChanged.Connect, humanoid.HealthChanged, function(health: number)
+			if guardStopped or unloaded then
+				return
+			end
+			local delta = previous - health
+			previous = health
+			if EXTRA.guardEnabled ~= true then
+				return
+			end
+			if delta <= 0.05 then
+				return
+			end
+			local now = os.clock()
+			table.insert(damageEvents, {time = now, amount = delta})
+			for index = #damageEvents, 1, -1 do
+				if now - damageEvents[index].time > burstWindow then
+					table.remove(damageEvents, index)
 				end
-				local delta = previous - health
-				previous = health
-				if EXTRA.guardEnabled ~= true then
-					return
-				end
-				if delta <= 0.05 then
-					return
-				end
-				local now = os.clock()
-				table.insert(damageEvents, {time = now, amount = delta})
-				for index = #damageEvents, 1, -1 do
-					if now - damageEvents[index].time > burstWindow then
-						table.remove(damageEvents, index)
-					end
-				end
-				local total = 0
-				for _, event in ipairs(damageEvents) do
-					total = total + event.amount
-				end
-				local maxHealth = tonumber(humanoid.MaxHealth) or 100
-				local glued = now < attachUntil
-				local burst = total >= maxHealth * burstFraction
-				local danger = health <= maxHealth * lowFraction
-				if glued or burst or danger then
-					denyKill(humanoid)
-				end
-			end)
+			end
+			local total = 0
+			for _, event in ipairs(damageEvents) do
+				total = total + event.amount
+			end
+			local maxHealth = tonumber(humanoid.MaxHealth) or 100
+			local glued = now < attachUntil
+			local burst = total >= maxHealth * burstFraction
+			local danger = health <= maxHealth * lowFraction
+			if glued or burst or danger then
+				denyKill(humanoid)
+			end
 		end)
 		if ok and connection then
 			table.insert(characterConnections, connection)
 		end
 	end
 
+	local threatScratch: any = {
+		player = nil,
+		position = Vector3.zero,
+		distance = math.huge,
+		dy = 0,
+		flat = Vector3.zero,
+	}
+
 	local function scanThreat(character: any, myPos: any): any
-		local best: any = nil
+		local bestPlayer: any = nil
+		local bestPos: any = nil
+		local bestDelta: any = nil
 		local bestDistance = math.huge
-		local okList, list = pcall(function()
-			return Players:GetPlayers()
-		end)
-		if not okList or type(list) ~= "table" then
-			return nil
-		end
-		for _, other in ipairs(list) do
+		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= localPlayer then
 				local oc = other.Character
 				if oc and oc ~= character then
 					local oroot = oc:FindFirstChild("HumanoidRootPart")
 					local ohum = oc:FindFirstChildOfClass("Humanoid")
-					if isBasePart(oroot) and ohum then
-						local okH, health = pcall(function()
-							return ohum.Health
-						end)
-						if okH and (tonumber(health) or 0) > 0 then
-							local okP, otherPos = pcall(function()
-								return oroot.Position
-							end)
-							if okP and otherPos then
-								local delta = otherPos - myPos
-								local total = delta.Magnitude
-								if total < scanRadius and total < bestDistance then
-									bestDistance = total
-									best = {
-										player = other,
-										position = otherPos,
-										distance = total,
-										dy = delta.Y,
-										flat = Vector3.new(delta.X, 0, delta.Z),
-									}
-								end
-							end
+					if isBasePart(oroot) and ohum and (tonumber(ohum.Health) or 0) > 0 then
+						local otherPos = oroot.Position
+						local delta = otherPos - myPos
+						local total = delta.Magnitude
+						if total < scanRadius and total < bestDistance then
+							bestDistance = total
+							bestPlayer = other
+							bestPos = otherPos
+							bestDelta = delta
 						end
 					end
 				end
 			end
 		end
-		return best
+		if not bestPlayer then
+			return nil
+		end
+		threatScratch.player = bestPlayer
+		threatScratch.position = bestPos
+		threatScratch.distance = bestDistance
+		threatScratch.dy = bestDelta.Y
+		threatScratch.flat = Vector3.new(bestDelta.X, 0, bestDelta.Z)
+		return threatScratch
 	end
 
 	local function updateGlue(threat: any, now: number)
@@ -8715,21 +8570,17 @@ end)()
 			dir = Vector3.new(1, 0, 0)
 		end
 		dir = dir.Unit
-		pcall(function()
-			if root.Anchored then
-				return
-			end
-			local velocity = root.AssemblyLinearVelocity
-			root.AssemblyLinearVelocity = Vector3.new(dir.X * pushSpeed, math.max(velocity.Y, 0), dir.Z * pushSpeed)
-		end)
+		if root.Anchored then
+			return
+		end
+		local velocity = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(dir.X * pushSpeed, math.max(velocity.Y, 0), dir.Z * pushSpeed)
 	end
 
 	local function stopGuard()
 		unghostAll()
 		for _, connection in ipairs(characterConnections) do
-			pcall(function()
-				connection:Disconnect()
-			end)
+			pcall(connection.Disconnect, connection)
 		end
 		characterConnections = {}
 		denyActive = false
@@ -8739,101 +8590,109 @@ end)()
 		lastPositions = {}
 		ownParts = {}
 		safePosition = nil
+		lastJointScan = 0
+		lastConstraintScan = 0
+		lastOwnerClaim = 0
+		lastSafeScan = 0
+		lastGuardTick = 0
+		lastTeleportScan = 0
+		lastThreatScan = 0
+		lastThreat = nil
+		watchedCharacter = nil
 		unwatchAll()
 		if playerAddedSignal then
-			pcall(function()
-				playerAddedSignal:Disconnect()
-			end)
+			pcall(playerAddedSignal.Disconnect, playerAddedSignal)
 			playerAddedSignal = nil
 		end
 		if playerRemovedSignal then
-			pcall(function()
-				playerRemovedSignal:Disconnect()
-			end)
+			pcall(playerRemovedSignal.Disconnect, playerRemovedSignal)
 			playerRemovedSignal = nil
 		end
 	end
 
-	local okRender, renderSignal = pcall(function()
-		return RunService.Heartbeat:Connect(function()
-			if guardStopped or unloaded then
-				return
-			end
-			if EXTRA.guardEnabled ~= true then
-				return
-			end
-			local character = localPlayer.Character
-			if character ~= watchedCharacter then
-				unghostAll()
-				watchedCharacter = character
-				bindCharacter(character)
-			end
+	local function guardTick(now: number)
+		local character = localPlayer.Character
+		if character ~= watchedCharacter then
+			unghostAll()
+			watchedCharacter = character
+			bindCharacter(character)
 			if not character then
 				return
 			end
-			local humanoid = character:FindFirstChildOfClass("Humanoid")
-			local root = character:FindFirstChild("HumanoidRootPart")
-			if not isBasePart(root) or not humanoid then
-				return
-			end
-			local okHealth, health = pcall(function()
-				return humanoid.Health
-			end)
-			if not okHealth or (tonumber(health) or 0) <= 0 then
-				return
-			end
-			local now = os.clock()
-			pcall(ghostCharacter, character)
-			pcall(cutForeignJoints, character, now)
-			pcall(cutForeignConstraints, character, now)
-			pcall(claimOwnership, root, now)
-			pcall(releaseAnchor, root)
-			pcall(clearForcedStates, humanoid)
-			pcall(killFling, root)
-			pcall(trackSafePosition, root, now)
-			pcall(rescueFromVoid, root)
-			pcall(restoreMovement, humanoid)
-			pcall(forceGetUp, humanoid)
-			local okPos, myPos = pcall(function()
-				return root.Position
-			end)
-			if not okPos or not myPos then
-				return
-			end
-			updateTeleport(myPos, now)
-			local threat = scanThreat(character, myPos)
-			updateGlue(threat, now)
-			if not threat then
-				return
-			end
-			if shouldPush(threat, now) then
-				pushAway(threat, root)
-			end
-		end)
-	end)
+		end
+		if not character then
+			return
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if not isBasePart(root) or not humanoid then
+			return
+		end
+		local health = humanoid.Health
+		if (tonumber(health) or 0) <= 0 then
+			return
+		end
+		cutForeignJoints(character, now)
+		pcall(cutForeignConstraints, character, now)
+		claimOwnership(root, now)
+		releaseAnchor(root)
+		clearForcedStates(humanoid)
+		killFling(root)
+		trackSafePosition(root, now)
+		rescueFromVoid(root)
+		restoreMovement(humanoid)
+		forceGetUp(humanoid)
+		local myPos = root.Position
+		if now - lastTeleportScan >= teleportScanInterval then
+			lastTeleportScan = now
+			pcall(updateTeleport, myPos, now)
+		end
+		if now - lastThreatScan >= threatScanInterval then
+			lastThreatScan = now
+			lastThreat = scanThreat(character, myPos)
+		end
+		local threat = lastThreat
+		updateGlue(threat, now)
+		if threat and shouldPush(threat, now) then
+			pushAway(threat, root)
+		end
+	end
+
+	local function onGuardHeartbeat()
+		if guardStopped or unloaded or EXTRA.guardEnabled ~= true then
+			return
+		end
+		local now = os.clock()
+		if now - lastGuardTick < guardInterval then
+			return
+		end
+		lastGuardTick = now
+		pcall(guardTick, now)
+	end
+
+	local okRender, renderSignal = pcall(RunService.Heartbeat.Connect, RunService.Heartbeat, onGuardHeartbeat)
 	if okRender and renderSignal then
 		guardRender = renderSignal
 	end
 
 	EXTRA.setGuardEnabled = function(enabled: any)
-		EXTRA.guardEnabled = enabled == true
-		if EXTRA.guardEnabled ~= true then
+		local nextEnabled = enabled == true
+		EXTRA.guardEnabled = nextEnabled
+		if not nextEnabled then
 			stopGuard()
 		else
+			lastGuardTick = 0
+			watchedCharacter = nil
 			watchAll()
 		end
-		pcall(function()
-			EXTRA.refresh(EXTRA.stats())
-		end)
+		pcall(EXTRA.refresh, EXTRA.stats())
 	end
 
 	local function shutdownGuard()
 		guardStopped = true
 		stopGuard()
 		if guardRender then
-			pcall(function()
-				guardRender:Disconnect()
-			end)
+			pcall(guardRender.Disconnect, guardRender)
 			guardRender = nil
 		end
 	end
