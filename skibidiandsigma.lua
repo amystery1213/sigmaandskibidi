@@ -3279,7 +3279,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 3.7",
+		Text = "BUILD 3.8",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3676,7 +3676,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v3.7",
+		Text = "v3.8",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -5268,7 +5268,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 3.7",
+		Text = "BUILD 3.8",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5465,7 +5465,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v3.7",
+		Text = "v3.8",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
@@ -5823,7 +5823,7 @@ local function buildGui()
 		BorderSizePixel = 0,
 		AutomaticSize = Enum.AutomaticSize.X,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 1, 0, 11),
+		Position = UDim2.new(0.5, 1, 0, 47),
 		Size = UDim2.fromOffset(0, 28),
 		Font = FONT_BOLD,
 		TextSize = 11,
@@ -5847,7 +5847,7 @@ local function buildGui()
 		BorderSizePixel = 0,
 		AutomaticSize = Enum.AutomaticSize.X,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 4),
+		Position = UDim2.new(0.5, 0, 0, 40),
 		Size = UDim2.fromOffset(0, 28),
 		ZIndex = 2,
 		Parent = W.hudGui,
