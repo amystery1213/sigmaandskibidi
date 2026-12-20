@@ -134,6 +134,7 @@ local CONFIG = {
 	CounterReactDebounce = 0.12,
 	CounterM1Flight = 0.26,
 	GuyStunDuration = 1.15,
+	GuyStunGrace = 1.5,
 	AutoBlock = {
 		Range = 16,
 		NoticeRange = 26,
@@ -897,8 +898,15 @@ function threats.start(callbacks: any)
 		end
 	end)
 	connectThreat(workspace.DescendantAdded, function(child: any)
-		if child:IsA("Model") and child:FindFirstChildOfClass("Humanoid") then
-			watchCharacter(child)
+		if child:IsA("Model") then
+			if child:FindFirstChildOfClass("Humanoid") then
+				watchCharacter(child)
+			end
+		elseif child:IsA("Humanoid") then
+			local parent = child.Parent
+			if parent and parent:IsA("Model") then
+				watchCharacter(parent)
+			end
 		end
 	end)
 	connectThreat(RunService.Heartbeat, trackMotion)
@@ -1753,7 +1761,6 @@ local function breakChain(reason: any)
 		return
 	end
 	chainArmed = false
-	local previousGuy = lockedGuy
 	lockedGuy = nil
 	lastBlockTarget = nil
 	lastBlockAt = 0
@@ -1761,9 +1768,6 @@ local function breakChain(reason: any)
 	counterToken = counterToken + 1
 	guyStunUntil = 0
 	table.clear(frontSet)
-	if previousGuy then
-		pendingGuyHit[previousGuy] = nil
-	end
 	if CONFIG.Mode == "Camera" then
 		rotation.clear()
 	end
@@ -1839,11 +1843,15 @@ local function recordLocalDamage(value: any)
 	if id == "" then
 		return
 	end
+	local now = os.clock()
 	for _, player in ipairs(Players:GetPlayers()) do
 		if hitId(player.UserId) == id then
 			local victim = player.Character
 			if victim then
-				pendingGuyHit[victim] = os.clock()
+				pendingGuyHit[victim] = now
+				if chainArmed and victim == lockedGuy then
+					guyStunUntil = math.max(guyStunUntil, now + CONFIG.GuyStunDuration)
+				end
 			end
 		end
 	end
@@ -1933,22 +1941,31 @@ local function chainTick()
 	local seen: any = chainSeen
 	table.clear(allCharacters)
 	table.clear(seen)
-	for character in pairs(watchedCharacters) do
-		if character.Parent and character ~= myCharacter then
-			table.insert(allCharacters, character)
+	local scanned = collectCharacters()
+	for _, character in ipairs(scanned) do
+		if character ~= myCharacter and not seen[character] then
 			seen[character] = true
-			local humanoid: any = humanoidOf(character)
-			if humanoid then
-				local health: any = humanoid.Health
-				local previous: any = lastHealth[character]
-				if previous and health < previous - 0.01 then
-					pendingGuyHit[character] = now
-					if chainArmed and character == lockedGuy then
-						guyStunUntil = math.max(guyStunUntil, now + CONFIG.GuyStunDuration)
-					end
+			table.insert(allCharacters, character)
+		end
+	end
+	for character in pairs(watchedCharacters) do
+		if character.Parent and character ~= myCharacter and not seen[character] then
+			seen[character] = true
+			table.insert(allCharacters, character)
+		end
+	end
+	for _, character in ipairs(allCharacters) do
+		local humanoid: any = humanoidOf(character)
+		if humanoid then
+			local health: any = humanoid.Health
+			local previous: any = lastHealth[character]
+			if previous and health < previous - 0.01 then
+				pendingGuyHit[character] = now
+				if chainArmed and character == lockedGuy then
+					guyStunUntil = math.max(guyStunUntil, now + CONFIG.GuyStunDuration)
 				end
-				lastHealth[character] = health
 			end
+			lastHealth[character] = health
 		end
 	end
 	for character in pairs(lastHealth) do
@@ -1977,7 +1994,18 @@ local function chainTick()
 	end
 
 	if chainArmed then
-		if not lockedGuy or not frontSet[lockedGuy] or not isAlive(lockedGuy) then
+		if not lockedGuy or not isAlive(lockedGuy) then
+			breakChain("middle lost")
+			return
+		end
+		local lockedRoot = rootOf(lockedGuy)
+		local myRoot = rootOf(myCharacter)
+		local lockedNear = false
+		if lockedRoot and myRoot then
+			local delta = lockedRoot.Position - myRoot.Position
+			lockedNear = flat(delta).Magnitude <= CONFIG.MaxDistance and math.abs(delta.Y) <= CONFIG.AutoBlock.Vertical
+		end
+		if not frontSet[lockedGuy] and not lockedNear then
 			breakChain("middle lost")
 			return
 		end
@@ -1988,7 +2016,11 @@ local function chainTick()
 		if isCharacterStunned(lockedGuy) then
 			guyStunUntil = math.max(guyStunUntil, now + 0.3)
 		end
-		if now > guyStunUntil and now >= counterFlightUntil then
+		local hitTime = pendingGuyHit[lockedGuy]
+		if hitTime and now - hitTime <= CONFIG.GuyStunDuration then
+			guyStunUntil = math.max(guyStunUntil, hitTime + CONFIG.GuyStunDuration)
+		end
+		if now > guyStunUntil + CONFIG.GuyStunGrace and now >= counterFlightUntil then
 			breakChain("stun ended")
 			return
 		end
@@ -3279,7 +3311,7 @@ local function buildGui()
 		rounded(buildDot, 2)
 	end
 	makeLabel({
-		Text = "BUILD 3.8",
+		Text = "BUILD 3.9",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Muted,
@@ -3676,7 +3708,7 @@ local function buildGui()
 		Parent = W.statusCard,
 	})
 	makeLabel({
-		Text = "v3.8",
+		Text = "v3.9",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.Dim,
@@ -5268,7 +5300,7 @@ local function buildGui()
 	rounded(W.buildTag, 4)
 	stroked(W.buildTag, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "BUILD 3.8",
+		Text = "BUILD 3.9",
 		Font = FONT_BOLD,
 		TextSize = 8,
 		TextColor3 = COLORS.AccentSoft,
@@ -5465,7 +5497,7 @@ local function buildGui()
 	rounded(W.aboutChipA, 3)
 	stroked(W.aboutChipA, COLORS.AccentDeep, 1)
 	makeLabel({
-		Text = "v3.8",
+		Text = "v3.9",
 		Font = FONT_BOLD,
 		TextSize = 9,
 		TextColor3 = COLORS.AccentSoft,
